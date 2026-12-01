@@ -1,7 +1,7 @@
 // // 表示画面へ送るデータの組み立て。ここで displayName / affiliation / 席・得点だけを取り出す（本名・ふりがな・連絡先は触らない）。
 import { rank1R } from '../engine';
 import type { DisplayPayload, DisplaySeat } from '../shared/protocol';
-import { r1Finalized, r1State, r2State, type AppData } from './store';
+import { r1Finalized, r1State, r2QuestionNo, r2State, type AppData } from './store';
 
 export function buildPayload(d: AppData, now = Date.now()): DisplayPayload {
   const byId = new Map(d.players.map((p) => [p.id, p]));
@@ -25,7 +25,7 @@ export function buildPayload(d: AppData, now = Date.now()): DisplayPayload {
           groupIndex: gi, groupCount: d.groups.length, label: `第${gi + 1}組`,
           phase: s.phase, seatsToWin: s.seatsToWin,
           winCount: s.seats.filter((x) => x.status === 'win').length,
-          questionCount: s.questionCount, seats,
+          questionCount: s.questionCount, questionNo: r2QuestionNo(d, gi) ?? 0, seats,
           sdPlayers: (s.sd?.players ?? s.sdPending?.players ?? []).map(seatNoOf),
           finalRanking: s.finalRanking ? s.finalRanking.map(seatNoOf) : null,
         },

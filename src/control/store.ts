@@ -1,6 +1,6 @@
 // 操作画面の状態。保存するのは「参加者＋全イベント列」だけ。表示用の状態は毎回エンジンで再計算する。
 import {
-  apply, createRound, init1R, replay, replayScore, rank1R, canFinalize, modGroups,
+  apply, createRound, init1R, replay, replayScore, rank1R, canFinalize, modGroups, currentQuestionNo, questionBaseAfter, QUESTION_BASE_PAPER,
   PLATE_INITIAL_O, undo, unfinalize, dispatch, dispatchScore,
   type Event, type RoundInit, type RoundState, type ScoreRoundState,
 } from '../engine';
@@ -21,13 +21,15 @@ export interface AppData {
   /** 2R 組分け。groups[組][席] = playerId（席順） */
   groups: string[][] | null;
   r2Events: Event[][];
+  /** 2R の組のプレイ順（groups の添字）。通し問題番号はこの順に積み上げる */
+  r2Order: number[];
   ui: { tab: Tab; group: number };
 }
 
 export const STORAGE_KEY = 'numazu-quiz-control-v1';
 
 export const emptyData = (): AppData => ({
-  v: 1, nextNo: 1, players: [], r1Events: [], groupCount: 5, groups: null, r2Events: [], ui: { tab: 'players', group: 0 },
+  v: 1, nextNo: 1, players: [], r1Events: [], groupCount: 5, groups: null, r2Events: [], r2Order: [], ui: { tab: 'players', group: 0 },
 });
 
 /** 保存データ（localStorage・バックアップJSON・IndexedDB共通）を検証して AppData に整える。不正なら null */
@@ -92,9 +94,9 @@ export function makeGroups(d: AppData, groupCount: number): AppData {
   if (!s.finalized) return d;
   const order = rank1R(s).order;
   const groups = modGroups(order, Math.max(1, Math.min(groupCount, order.length || 1)));
-  return { ...d, groupCount, groups, r2Events: groups.map(() => []) };
+  return { ...d, groupCount, groups, r2Events: groups.map(() => []), r2Order: groups.map((_, i) => i) };
 }
-export const resetGroups = (d: AppData): AppData => ({ ...d, groups: null, r2Events: [] });
+export const resetGroups = (d: AppData): AppData => ({ ...d, groups: null, r2Events: [], r2Order: [] });
 
 /** 席の入れ替え（どちらの組も未開始のときだけ） */
 export function swapSeats(d: AppData, a: [number, number], b: [number, number]): AppData {
@@ -107,16 +109,49 @@ export function swapSeats(d: AppData, a: [number, number], b: [number, number]):
   return { ...d, groups };
 }
 
-export function r2Init(d: AppData, gi: number): RoundInit | null {
+function r2InitWith(d: AppData, gi: number, questionBase: number): RoundInit | null {
   if (!d.groups?.[gi]) return null;
   const rk = rank1R(r1State(d));
   return {
     kind: '2R',
+    questionBase,
     entries: d.groups[gi].map((id) => {
       const plate = rk.plates[id];
       return { playerId: id, r1Rank: rk.ranks[id] ?? 999, initialO: plate ? PLATE_INITIAL_O[plate] : 0 };
     }),
   };
+}
+/** 組のプレイ順（r2Order。欠けていれば添字順で補う） */
+export function playOrder(d: AppData): number[] {
+  const n = d.groups?.length ?? 0;
+  const o = (d.r2Order ?? []).filter((g) => g >= 0 && g < n);
+  for (let i = 0; i < n; i++) if (!o.includes(i)) o.push(i);
+  return o;
+}
+/** 通し問題番号の起点: プレイ順で直前のユニットの終了時点（最初の組は100→101番から） */
+export function r2Base(d: AppData, gi: number): number {
+  let base = QUESTION_BASE_PAPER;
+  for (const g of playOrder(d)) {
+    if (g === gi) return base;
+    const init = r2InitWith(d, g, base);
+    base = init ? questionBaseAfter(replay(init, d.r2Events[g] ?? [])) : base;
+  }
+  return base;
+}
+export const r2Init = (d: AppData, gi: number): RoundInit | null => r2InitWith(d, gi, r2Base(d, gi));
+export function r2QuestionNo(d: AppData, gi: number): number | null {
+  const s = r2State(d, gi);
+  return s ? currentQuestionNo(s) : null;
+}
+/** プレイ順の入れ替え（1つでも開始済みなら不可） */
+export function moveInOrder(d: AppData, gi: number, dir: -1 | 1): AppData {
+  if (d.r2Events.some((e) => e.length)) return d;
+  const o = playOrder(d);
+  const i = o.indexOf(gi);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= o.length) return d;
+  [o[i], o[j]] = [o[j], o[i]];
+  return { ...d, r2Order: o };
 }
 export function r2State(d: AppData, gi: number): RoundState | null {
   const init = r2Init(d, gi);

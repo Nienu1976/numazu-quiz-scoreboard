@@ -60,3 +60,25 @@ describe('store / 2R', () => {
     expect(JSON.stringify(buildPayload(d))).not.toMatch(/本名|かな|x@y/);
   });
 });
+
+describe('通し問題番号', () => {
+  it('第1組は101番から。○/スルーで進み、打ち切りでは進まない。次の組は直前の続き', async () => {
+    const { r2QuestionNo, moveInOrder, r2Dispatch: dsp, makeGroups: mg } = await import('../store');
+    let d = mg(mk(24), 2);
+    expect(r2QuestionNo(d, 0)).toBe(101);
+    expect(r2QuestionNo(d, 1)).toBe(101); // 第1組が未開始なら第2組も続きは101番
+    const g0 = d.groups![0];
+    d = dsp(d, 0, { type: 'correct', playerId: g0[11] });
+    d = dsp(d, 0, { type: 'through' });
+    expect(r2QuestionNo(d, 0)).toBe(103);
+    expect(r2QuestionNo(d, 1)).toBe(103); // 第1組が2問消費 → 第2組は103番から
+    d = dsp(d, 0, { type: 'abort' });
+    expect(r2QuestionNo(d, 0)).toBe(103); // 打ち切りは進めない
+    // 開始後はプレイ順を変えられない
+    expect(moveInOrder(d, 1, -1)).toBe(d);
+    const f = mg(mk(24), 2);
+    const swapped = moveInOrder(f, 1, -1);
+    expect(swapped.r2Order).toEqual([1, 0]);
+    expect(buildPayload({ ...d, ui: { tab: 'r2', group: 0 } }).r2!.questionNo).toBe(103);
+  });
+});

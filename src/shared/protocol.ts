@@ -31,6 +31,8 @@ export interface DisplayPayload {
     seatsToWin: number;
     winCount: number;
     questionCount: number;
+    /** 通し問題番号（いま出題中／次に出す問題。ペーパー100問の次の101番から） */
+    questionNo?: number;
     seats: DisplaySeat[];
     sdPlayers: number[]; // SD 対象の席番
     finalRanking: number[] | null; // 席番の順位並び

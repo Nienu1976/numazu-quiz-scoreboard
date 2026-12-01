@@ -8,7 +8,7 @@ import {
   backupFileName, csvFileName, download, eventsCsv, exportBackup, listSnapshots, parseBackup, saveSnapshot, type Snapshot,
 } from './backup';
 import {
-  addPlayers, defaultGroupCount, emptyData, loadData, makeGroups, r1Dispatch, r1Finalized, r1State, r1Undo,
+  addPlayers, defaultGroupCount, moveInOrder, playOrder, r2QuestionNo, emptyData, loadData, makeGroups, r1Dispatch, r1Finalized, r1State, r1Undo,
   r1Unfinalize, r2Dispatch, r2State, r2Undo, r2Unfinalize, removePlayer, resetGroups, saveData, swapSeats,
   updatePlayer, type AppData, type Tab,
 } from './store';
@@ -179,8 +179,8 @@ function viewR2(): string {
   const rk = rank1R(r1State(data));
   const act = data.players.filter((p) => !p.absent).length;
   if (!data.groups) {
-    return `<div class="panel"><h2>2R 組分け（蛇腹式）</h2>
-      <p>1R順位の蛇腹式（1→1組…5→5組、6→5組…）で分けます。作成後に席の入れ替えができます。</p>
+    return `<div class="panel"><h2>2R 組分け</h2>
+      <p>1R順位を組の数で割った余りで分けます（5組なら 1・6・11…位→1組、2・7・12…位→2組、…、5・10・15…位→5組）。作成後に席の入れ替えとプレイ順の変更ができます。</p>
       <div class="row"><label>組の数 <input type="number" id="gcount" min="1" max="10" value="${data.groupCount || defaultGroupCount(act)}" style="width:4em"></label>
       <button class="btn pri" data-act="make-groups">組分けを作成</button></div></div>`;
   }
@@ -222,7 +222,7 @@ function viewR2(): string {
   const lockSwap = !!evs.length;
   return `
   <div class="gtabs">${gtabs}</div>
-  <div class="state"><b>第${gi + 1}組</b><span>勝ち抜け <b class="num">${wins}/${s.seatsToWin}</b></span><span>${s.questionCount}問終了</span>
+  <div class="state"><b>第${gi + 1}組</b><span>勝ち抜け <b class="num">${wins}/${s.seatsToWin}</b></span><span class="qno">Q.<b class="num">${r2QuestionNo(data, gi) ?? ''}</b></span><span>${s.questionCount}問終了</span>
     <span class="note">連答つき5○2×（○5で勝ち抜け・×2で失格・連答権中の正解は2○）</span></div>
   ${banner}
   <div class="press">
@@ -240,6 +240,7 @@ function viewR2(): string {
     <div class="row" style="margin-top:8px"><select id="swa">${seatOpts}</select> ⇄ <select id="swb">${seatOpts}</select>
     <button class="btn" data-act="swap" ${lockSwap ? 'disabled title="この組は開始済みのため入れ替え不可"' : ''}>入れ替える</button>
     <span class="note">開始済みの組は入れ替えできません</span></div>
+    <div class="row" style="margin-top:8px"><span>プレイ順（問題番号はこの順に続きます）:</span>${playOrder(data).map((g, i, o) => `<span class="ord">${i + 1}. 第${g + 1}組 <button class="btn" data-act="ord" data-g="${g}" data-d="-1" ${i === 0 || data.r2Events.some((e) => e.length) ? 'disabled' : ''}>↑</button><button class="btn" data-act="ord" data-g="${g}" data-d="1" ${i === o.length - 1 || data.r2Events.some((e) => e.length) ? 'disabled' : ''}>↓</button></span>`).join('')}</div>
     <div class="row" style="margin-top:8px"><button class="btn warn" data-act="regroup" ${data.r2Events.some((e) => e.length) ? 'disabled title="開始済みの組があるためやり直せません"' : ''}>組分けをやり直す</button></div>
   </details>`;
 }
@@ -263,6 +264,7 @@ app.addEventListener('click', (e) => {
       const n = Number((document.getElementById('gcount') as HTMLInputElement).value) || 1;
       return set(makeGroups(data, n), undefined, '2R組分け作成');
     }
+    case 'ord': return set(moveInOrder(data, Number(el.dataset.g), Number(el.dataset.d) as -1 | 1));
     case 'regroup': if (confirm('組分けをやり直します。よろしいですか？')) set(resetGroups(data)); return;
     case 'swap': {
       const p = (id: string) => (document.getElementById(id) as HTMLSelectElement).value.split(',').map(Number) as [number, number];
