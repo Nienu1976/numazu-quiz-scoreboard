@@ -60,7 +60,7 @@ export function createChampion(o: {
     board = signboard('宏大杯'); board.position.set(0, 5, 2.6); board.visible = false; root.add(board);
     boat = fishingBoat(); boat.userData.setPlateText('宏大杯'); boat.visible = false; { const bb = new THREE.Box3().setFromObject(boat); bw = bb.max.x - bb.min.x || 3.5; } root.add(boat); boat.userData.attachFlag(small);
     // 漁船は暗く沈みやすいので、材質の自己発光を足して船体の色・船名を遠目でも読めるようにする（造形ファイルは変えない）
-    boat.traverse((o3: any) => { const ms = Array.isArray(o3.material) ? o3.material : o3.material ? [o3.material] : []; ms.forEach((m: any) => { if (m && 'emissive' in m && m.map) { m.emissiveMap = m.map; m.emissive.setScalar(0.95); m.needsUpdate = true; } else if (m && 'emissive' in m && m.color) { m.emissive.copy(m.color).multiplyScalar(0.6); } }); }); small.position.set(0.82, 0.35, 0);
+    boat.traverse((o3: any) => { const ms = Array.isArray(o3.material) ? o3.material : o3.material ? [o3.material] : []; ms.forEach((m: any) => { if (m && 'emissive' in m && m.map) { m.emissiveMap = m.map; m.emissive.setScalar(0.12); m.needsUpdate = true; } else if (m && 'emissive' in m && m.color) { m.emissive.copy(m.color).multiplyScalar(0.1); } }); }); small.position.set(0.82, 0.35, 0);
     dock = quay(); dock.visible = false; root.add(dock); { const bb = new THREE.Box3().setFromObject(dock); dock.position.set(-(bb.max.x + bb.min.x) / 2, -1.2 - bb.max.y, 2.2); }
     band = document.createElement('div');
     band.style.cssText = 'position:absolute;left:0;right:0;bottom:0;height:6.5cqw;background:#f6f3ec;color:#141414;display:none;align-items:center;justify-content:center;font:400 3cqw "Dela Gothic One",sans-serif;border-top:.5cqw solid #c8102e;z-index:11';
