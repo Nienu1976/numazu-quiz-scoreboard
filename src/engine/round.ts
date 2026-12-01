@@ -53,7 +53,7 @@ export function createRound(init: RoundInit): RoundState {
   const s: RoundState = {
     kind: init.kind, config, seats,
     seatsToWin: init.seatsToWin ?? rule.defaultSeatsToWin,
-    questionCount: 0, phase: 'main', sd: null, sdPending: null,
+    questionCount: 0, phase: 'main', sd: null, sdPending: null, sdVoluntary: false, sdQuestionsDone: 0,
     finalRanking: null, finalized: false, lastAction: '',
     holder: config.r2InitialHolder && init.kind === '2R'
       ? seats.filter((x) => x.o > 0).sort((a, b) => a.r1Rank - b.r1Rank)[0]?.playerId ?? null : null,
@@ -73,10 +73,11 @@ export const QUESTION_BASE_PAPER = 100;
 
 /** 通し問題番号: いま出題中（または次に出す）問題の番号（表示・操作画面用） */
 export function currentQuestionNo(s: RoundState): number {
-  return s.questionBase + s.questionCount + (s.sd?.questionCount ?? 0) + 1;
+  return s.questionBase + questionsUsed(s) + 1;
 }
 /** このユニットで消費した問題数（SD含む） */
-export const questionsUsed = (s: RoundState): number => s.questionCount + (s.sd?.questionCount ?? 0);
+export const questionsUsed = (s: RoundState): number =>
+  s.questionCount + s.sdQuestionsDone + (s.sd && !s.sd.finished ? s.sd.questionCount : 0);
 /** 次のユニットの起点: 直前のユニットの終了時点の通し番号 */
 export const questionBaseAfter = (s: RoundState): number => s.questionBase + questionsUsed(s);
 
@@ -185,14 +186,13 @@ function step(s: RoundState, ev: Event): boolean {
   }
   if (s.phase === 'done') return false;
   if (s.phase === 'needSD') {
-    if (ev.type !== 'sdStart' || !s.sdPending) return false;
-    s.sd = sdStart(s.sdPending.players, s.sdPending.slots, s.config);
-    s.phase = 'sd';
-    s.holder = null;
-    s.lastAction = 'サドンデス開始';
-    return true;
+    if (ev.type !== 'sdStart') return false;
+    if (ev.playerIds) return beginSd(s, ev.playerIds, ev.slots, false); // 運営が対象者を指定し直す
+    if (!s.sdPending) return false;
+    return beginSd(s, s.sdPending.players, s.sdPending.slots, false);
   }
   if (s.phase === 'sd') return stepSd(s, ev);
+  if (ev.type === 'sdStart') return ev.playerIds ? beginSd(s, ev.playerIds, ev.slots, true) : false;
   if (ev.type === 'abort') { doAbort(s); s.lastAction = s.kind === 'SF' ? '判定確定' : '打ち切り'; return true; }
   if (ev.type === 'timeUp') {
     if (s.kind !== 'SF' || s.timeUp) return false;
@@ -228,6 +228,20 @@ function step(s: RoundState, ev: Event): boolean {
   return false;
 }
 
+/** SD開始。voluntary=本戦中に運営が任意の対象者で開始（終了後は本戦に戻る） */
+function beginSd(s: RoundState, ids: string[], slots: number | undefined, voluntary: boolean): boolean {
+  const players = [...new Set(ids)];
+  if (players.length < 2 || !players.every((id) => seatOf(s, id)?.status === 'play')) return false;
+  const k = slots ?? (voluntary ? 1 : s.sdPending?.slots ?? 1);
+  if (k < 1 || k >= players.length || (voluntary && k > s.seatsToWin - winCount(s))) return false;
+  s.sd = sdStart(players, k, s.config);
+  s.sdVoluntary = voluntary;
+  s.phase = 'sd';
+  s.holder = null;
+  s.lastAction = 'サドンデス開始';
+  return true;
+}
+
 function stepSd(s: RoundState, ev: Event): boolean {
   const r1: Record<string, number> = {};
   s.seats.forEach((x) => { r1[x.playerId] = x.r1Rank; });
@@ -239,7 +253,14 @@ function stepSd(s: RoundState, ev: Event): boolean {
     for (const id of next.winners) {
       markWin(s, seatOf(s, id)!);
     }
-    finish(s);
+    s.sdQuestionsDone += next.questionCount;
+    if (s.sdVoluntary) { // 本戦に戻る（枠が埋まっていれば settle が終了させる）
+      s.sdVoluntary = false;
+      s.phase = 'main';
+      settle(s);
+    } else {
+      finish(s);
+    }
   }
   return true;
 }

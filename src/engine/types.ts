@@ -17,7 +17,7 @@ export type Event =
   | { type: 'timeUp' } // SF: タイムアップ（以降は押し込み分1回のみ）
   | { type: 'withdraw'; playerId: string } // 途中棄権（N9暫定: 失格扱い）
   | { type: 'setConfig'; config: Partial<EngineConfig> } // 設定値の変更（以降の計算にのみ効く）
-  | { type: 'sdStart' }
+  | { type: 'sdStart'; playerIds?: string[]; slots?: number } // playerIds 指定=運営が任意の対象者でSD開始（本戦中でも可）
   | { type: 'finalize' };
 
 export interface Entry {
@@ -70,6 +70,10 @@ export interface RoundState {
   sd: SdState | null;
   /** needSD 時: 境界同点者と取り合う枠数 */
   sdPending: { players: string[]; slots: number } | null;
+  /** 任意対象者のSD（本戦に戻る）か */
+  sdVoluntary: boolean;
+  /** 終了済みSDで消費した問題数の累計（通し問題番号用） */
+  sdQuestionsDone: number;
   finalRanking: string[] | null;
   finalized: boolean;
   lastAction: string;
