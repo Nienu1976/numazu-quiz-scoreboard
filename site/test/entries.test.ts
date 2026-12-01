@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { makeEnv, post, person } from './d1shim';
 import * as cfg from '../lib/config';
-import { postEntry, listPublic, adminList, adminPatch, adminCancel, adminCsv, getConfig } from '../lib/handlers';
+import { postEntry, listPublic, adminList, adminPatch, adminCancel, adminCsv, getConfig, cancelEntry, adminDeleteAll } from '../lib/handlers';
 import { rowsToPlayers, parseCsv } from '../../src/control/csv';
 
 const C = cfg.siteConfig.entry;
@@ -15,14 +15,14 @@ const send = async (env: ReturnType<typeof makeEnv>, p = person(), now?: Date) =
 describe('公開API: 個人情報を返さない', () => {
   it('一覧は表示名・卒業期・受付番号のみ。本名/ふりがな/連絡先は文字列としても含まれない', async () => {
     const env = makeEnv();
-    const ps = [person({ realName: '秘密の本名A', kana: 'ひみつのかなあ', contact: 'secretA@example.com' }), person({ realName: '秘密の本名B', kana: 'ひみつのかない', contact: '090-1111-2222' })];
+    const ps = [person({ realName: '秘密の本名A', kana: 'ひみつのかなあ', contact: 'secretA@example.com' }), person({ realName: '秘密の本名B', kana: 'ひみつのかない', contact: 'secretB@example.com' })];
     for (const p of ps) expect((await send(env, p)).status).toBe(201);
     const res = await listPublic(env);
     const text = await res.text();
     const data = JSON.parse(text);
     expect(Object.keys(data).sort()).toEqual(['capacity', 'confirmed', 'entries', 'waitlist']);
     for (const e of data.entries) expect(Object.keys(e).sort()).toEqual(['displayName', 'ki', 'no']);
-    for (const s of ['秘密の本名', 'ひみつのかな', 'secretA', '090-1111', 'realName', 'contact', 'kana']) expect(text).not.toContain(s);
+    for (const s of ['秘密の本名', 'ひみつのかな', 'secretA', 'secretB', 'realName', 'contact', 'kana']) expect(text).not.toContain(s);
     expect(data.entries[0].displayName).toBe(ps[0].displayName);
   });
   it('キャンセル待ち・取消の人は公開リストに出ない（人数のみ）', async () => {
@@ -99,6 +99,9 @@ describe('重複・入力検証・ボット対策', () => {
     await adminCancel(env, a.body.receiptNo);
     expect((await send(env, person({ realName: '田中一郎', kana: 'たなかいちろう' }))).status).toBe(201);
   });
+  it('電話番号だけの連絡先は不可（メールのみ）', async () => {
+    expect((await send(makeEnv(), person({ contact: '090-1234-5678' }))).body.fields.contact).toBeTruthy();
+  });
   it('必須欠落・ふりがな・連絡先形式・同意なしは 422', async () => {
     const env = makeEnv();
     expect((await send(env, person({ realName: '' }))).body.fields.realName).toBeTruthy();
@@ -151,7 +154,7 @@ describe('CSV 書き出し（操作画面の読込形式）', () => {
     const env = makeEnv();
     C.capacity = 2;
     await send(env, person({ realName: '山田 太郎', displayName: 'カツオ,"番長"', ki: '第50期', kana: 'やまだ たろう', contact: 'a@example.com' }));
-    await send(env, person({ realName: '鈴木花子', displayName: 'しおかぜ', ki: '第39期', kana: 'すずき はなこ', contact: '090-1234-5678' }));
+    await send(env, person({ realName: '鈴木花子', displayName: 'しおかぜ', ki: '第39期', kana: 'すずき はなこ', contact: 'hanako@example.com' }));
     await send(env, person({ realName: '待ち人', displayName: 'まち', ki: '第1期' }));
     const buf = new Uint8Array(await (await adminCsv(env, new URL('https://x.test/api/admin/export.csv'))).arrayBuffer());
     expect([...buf.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]); // UTF-8 BOM（Excel でも文字化けしない）
@@ -169,5 +172,50 @@ describe('CSV 書き出し（操作画面の読込形式）', () => {
     await send(env, person({ displayName: '=HYPERLINK("x")' }));
     const text = await (await adminCsv(env, new URL('https://x.test/'))).text();
     expect(text).toContain(`"'=HYPERLINK(""x"")"`);
+  });
+});
+
+const cancelReq = (b: unknown) => new Request('https://example.test/api/entries/cancel', { method: 'POST', body: JSON.stringify(b), headers: { 'content-type': 'application/json' } });
+
+describe('本人キャンセル（受付番号＋メールアドレス）', () => {
+  it('一致すれば取消され、キャンセル待ち先頭が繰り上がる', async () => {
+    const env = makeEnv();
+    const first = await send(env, person({ contact: 'Me@Example.com' }));
+    for (let i = 0; i < 3; i++) await send(env); // 計4人: 3確定+1待ち
+    const r = await cancelEntry(cancelReq({ receiptNo: first.body.receiptNo, email: ' me@example.COM ' }), env);
+    expect(r.status).toBe(200);
+    const d = await (await adminList(env)).json() as any;
+    expect(d.entries.map((e: any) => e.status)).toEqual(['cancelled', 'confirmed', 'confirmed', 'confirmed']);
+  });
+  it('メール不一致・番号不一致・取消済みは同じ 404（どちらが違うか教えない）', async () => {
+    const env = makeEnv();
+    const a = await send(env, person({ contact: 'a@example.com' }));
+    const bad1 = await cancelEntry(cancelReq({ receiptNo: a.body.receiptNo, email: 'x@example.com' }), env);
+    const bad2 = await cancelEntry(cancelReq({ receiptNo: 'E9999', email: 'a@example.com' }), env);
+    expect([bad1.status, bad2.status]).toEqual([404, 404]);
+    expect(await bad1.text()).toBe(await bad2.text());
+    expect((await cancelEntry(cancelReq({ receiptNo: a.body.receiptNo, email: 'a@example.com' }), env)).status).toBe(200);
+    expect((await cancelEntry(cancelReq({ receiptNo: a.body.receiptNo, email: 'a@example.com' }), env)).status).toBe(404);
+  });
+  it('受付期間外でもキャンセルできる。honeypot は何もしない', async () => {
+    const env = makeEnv();
+    const a = await send(env, person({ contact: 'a@example.com' }));
+    C.closesAt = '2020-01-01T00:00:00Z';
+    await cancelEntry(cancelReq({ receiptNo: a.body.receiptNo, email: 'a@example.com', website: 'spam' }), env);
+    expect(((await (await listPublic(env)).json()) as any).confirmed).toBe(1);
+    expect((await cancelEntry(cancelReq({ receiptNo: a.body.receiptNo, email: 'a@example.com' }), env)).status).toBe(200);
+  });
+});
+
+describe('全件削除（大会後の個人情報削除）', () => {
+  it('確認文字列がなければ削除しない。あれば取消済みも含め全件を物理削除', async () => {
+    const env = makeEnv();
+    const a = await send(env); await send(env); await adminCancel(env, a.body.receiptNo);
+    const none = await adminDeleteAll(env, new Request('https://x.test', { method: 'DELETE', body: '{}' }));
+    expect(none.status).toBe(400);
+    expect(((await (await adminList(env)).json()) as any).entries).toHaveLength(2);
+    const ok = await adminDeleteAll(env, new Request('https://x.test', { method: 'DELETE', body: JSON.stringify({ confirm: 'DELETE_ALL' }) }));
+    expect((await ok.json() as any).deleted).toBe(2);
+    expect(((await (await adminList(env)).json()) as any).entries).toHaveLength(0);
   });
 });

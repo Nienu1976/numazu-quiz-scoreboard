@@ -2,7 +2,7 @@ export interface EntryInput { realName: string; displayName: string; ki: string;
 
 const LIMITS = { realName: 40, displayName: 20, ki: 30, kana: 60, contact: 100 } as const;
 const LABEL: Record<keyof EntryInput, string> = {
-  realName: '氏名（本名）', displayName: '表示名', ki: '所属', kana: 'ふりがな', contact: '連絡先',
+  realName: '氏名（本名）', displayName: '表示名', ki: '所属', kana: 'ふりがな', contact: 'メールアドレス',
 };
 
 /** 制御文字を除去し、前後の空白を落とす（改行・タブも除去） */
@@ -20,7 +20,6 @@ export function dedupeKey(realName: string, kana: string): string {
 
 const KANA_RE = /^[ぁ-ゖァ-ヺー・゛゜\s　]+$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE_RE = /^[0-9０-９+＋\-－ー()（）\s　]{8,}$/;
 
 export function validateEntry(body: Record<string, unknown>): { ok: true; value: EntryInput } | { ok: false; errors: Record<string, string> } {
   const value: EntryInput = {
@@ -33,8 +32,11 @@ export function validateEntry(body: Record<string, unknown>): { ok: true; value:
     else if ([...value[k]].length > LIMITS[k]) errors[k] = `${LABEL[k]}は${LIMITS[k]}文字以内で入力してください`;
   }
   if (!errors.kana && !KANA_RE.test(value.kana)) errors.kana = 'ふりがなはひらがな（またはカタカナ）で入力してください';
-  if (!errors.contact && !EMAIL_RE.test(value.contact) && !PHONE_RE.test(value.contact)) {
-    errors.contact = '連絡先はメールアドレスまたは電話番号で入力してください';
+  if (!errors.contact && !EMAIL_RE.test(value.contact)) {
+    errors.contact = 'メールアドレスの形式で入力してください';
   }
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value };
 }
+
+/** メールアドレスの照合用正規化（キャンセル時の本人確認に使う） */
+export const normEmail = (s: string) => s.normalize('NFKC').trim().toLowerCase();

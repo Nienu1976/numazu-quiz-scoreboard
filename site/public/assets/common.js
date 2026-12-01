@@ -14,7 +14,7 @@ export function fillConfig(cfg, root = document) {
     el.classList.toggle('tbd', !v);
   });
   const e = cfg.event;
-  document.querySelectorAll('[data-event-title]').forEach((el) => { el.textContent = `${e.name} ${e.subtitle}`; });
+  document.querySelectorAll('[data-event-title]').forEach((el) => { el.textContent = `${e.name} ${e.subtitle}`.trim(); });
 }
 export function fmtPeriod(entry) {
   const f = (iso) => new Date(iso).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });

@@ -124,3 +124,11 @@ dialog h3{font-size:20px;margin-bottom:16px}
 .note{margin-top:10px}.pl{margin:0 6px 0 0;align-self:center}.steps{padding-left:1.4em}
 footer .tbd{color:var(--kinari)}
 .tools{margin-top:14px}
+
+.tabs{display:flex;gap:0;margin:0 0 22px;border-bottom:4px solid var(--ink)}
+.tab{font:400 16px "Dela Gothic One",sans-serif;padding:10px 26px;background:var(--kinari2);border:3px solid var(--ink);border-bottom:0;margin-right:-3px;cursor:pointer;color:var(--ink)}
+.tab[aria-selected=true]{background:var(--ai);color:var(--shiro)}
+.tab:focus-visible{outline:4px solid var(--aka);outline-offset:-4px}
+.danger{margin-top:36px;border:3px solid var(--aka);background:#fbe9ec;padding:16px 20px}
+.danger h3{font-size:18px;margin-bottom:6px;color:#7d0a1d}
+.btn.red{background:var(--aka);border-color:var(--ink);color:#fff;font-size:14px;padding:8px 16px;border-width:2px}

@@ -55,3 +55,12 @@ $('df').addEventListener('submit', async (ev) => {
 $('flt').addEventListener('change', render);
 $('q').addEventListener('input', render);
 load();
+
+$('del-all').addEventListener('click', async () => {
+  if (!confirm(`全${all.length}件のエントリーを完全に削除します。\nCSVの書き出しは済んでいますか？\n元に戻せません。続けますか？`)) return;
+  const word = prompt('確認のため「削除」と入力してください');
+  if (word !== '削除') { alert('入力が一致しなかったため、削除しませんでした。'); return; }
+  const r = await api('/api/admin/entries', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ confirm: 'DELETE_ALL' }) });
+  if (!r.ok) { alert(r.data?.message ?? '削除に失敗しました'); return; }
+  alert(`${r.data.deleted}件を削除しました。`); load();
+});

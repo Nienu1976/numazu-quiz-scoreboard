@@ -1,6 +1,6 @@
 import type { Env, EntryRow, Status } from './types';
 import { siteConfig, entryState, publicConfig } from './config';
-import { validateEntry, dedupeKey, clean } from './validate';
+import { validateEntry, dedupeKey, clean, normEmail } from './validate';
 import { verifyTurnstile } from './turnstile';
 import { toCsv } from './csv';
 import { json, err, receiptNo, parseReceipt } from './respond';
@@ -74,6 +74,28 @@ export async function postEntry(request: Request, env: Env, now = new Date()): P
     if (isUnique(e)) return err(409, 'duplicate', '同じ氏名・ふりがなの方がすでにエントリー済みです。心当たりがない場合は運営へご連絡ください');
     throw e;
   }
+}
+
+/** 本人キャンセル: 受付番号＋メールアドレスが一致したときだけ取消す。不一致の理由は区別して返さない */
+export async function cancelEntry(request: Request, env: Env, now = new Date()): Promise<Response> {
+  const origin = request.headers.get('Origin');
+  if (origin && new URL(origin).host !== new URL(request.url).host) return err(403, 'bad_origin', '不正なリクエストです');
+  const text = await request.text();
+  if (text.length > MAX_BODY) return err(413, 'too_large', '送信内容が大きすぎます');
+  let body: Record<string, unknown>;
+  try { body = JSON.parse(text); if (!body || typeof body !== 'object' || Array.isArray(body)) throw 0; }
+  catch { return err(400, 'bad_json', '送信内容を読み取れませんでした'); }
+  if (clean(body.website) !== '') return json({ ok: true });
+  if (!(await verifyTurnstile(env, body.turnstileToken, request.headers.get('CF-Connecting-IP')))) return err(403, 'turnstile', 'ボット確認に失敗しました。もう一度お試しください');
+  const id = parseReceipt(clean(body.receiptNo));
+  const email = normEmail(clean(body.email));
+  const notFound = () => err(404, 'not_found', '受付番号またはメールアドレスが一致しません');
+  if (id === null || !email) return notFound();
+  const cur = await env.DB.prepare(`SELECT contact, status FROM entries WHERE id = ?`).bind(id).first<{ contact: string; status: Status }>();
+  if (!cur || cur.status === 'cancelled' || normEmail(cur.contact) !== email) return notFound();
+  await env.DB.prepare(`UPDATE entries SET status = 'cancelled', updated_at = ? WHERE id = ?`).bind(now.toISOString(), id).run();
+  if (cur.status === 'confirmed') await promoteWaitlist(env, now);
+  return json({ ok: true, receiptNo: receiptNo(id) });
 }
 
 // ---------- 管理 API（呼び出し側で requireAccess 済み） ----------
@@ -157,4 +179,13 @@ export async function adminCsv(env: Env, url: URL): Promise<Response> {
       'cache-control': 'no-store',
     },
   });
+}
+
+/** 大会後の個人情報削除。全件を物理削除する（呼び出し側の画面で確認済みであること） */
+export async function adminDeleteAll(env: Env, request: Request): Promise<Response> {
+  let body: Record<string, unknown> = {};
+  try { body = await request.json(); } catch { /* 空 */ }
+  if (body.confirm !== 'DELETE_ALL') return err(400, 'confirm_required', '全件削除には確認が必要です');
+  const res = await env.DB.prepare(`DELETE FROM entries`).run();
+  return json({ ok: true, deleted: res.meta.changes });
 }
