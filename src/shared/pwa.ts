@@ -20,6 +20,8 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     });
     setInterval(() => { void reg.update().catch(() => undefined); }, 60 * 60 * 1000);
   }).catch(() => undefined);
+  // 初回インストール（それまで SW が無い）では再読み込みしない。更新時（旧 SW が制御中）だけ切り替え後に再読み込み
+  const hadController = !!navigator.serviceWorker.controller;
   let reloaded = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded || !hadController) return; reloaded = true; location.reload(); });
 }

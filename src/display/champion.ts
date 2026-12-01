@@ -41,12 +41,15 @@ export function createChampion(o: {
   function build(info: ChampInfo) {
     dispose();
     const name = info.names[info.order[0]!] ?? '';
-    flag = taigyoBata(name); flag.position.set(0, 2.4, -1.8); flag.visible = false; root.add(flag);
+    flag = taigyoBata(name);
+    // 旗は札の後ろで暗くなりがちなので、自己発光を加えて名前の文字面を明るく保つ
+    flag.traverse((o3: any) => { const m = o3.material; if (m && m.map && 'emissive' in m) { m.emissiveMap = m.map; m.emissive.setScalar(0.55); m.needsUpdate = true; } });
+    flag.position.set(0, 2.4, -1.8); flag.visible = false; root.add(flag);
     small = taigyoBata(name, 1.6, 1.1); small.visible = false;
     house = lighthouse(); house.position.set(-5.4, -2.0, -1.2); house.scale.setScalar(1.0); house.visible = false; root.add(house);
     board = signboard('宏大杯'); board.position.set(0, 5, 2.6); board.visible = false; root.add(board);
     boat = fishingBoat(); boat.userData.setPlateText('宏大杯'); boat.visible = false; { const bb = new THREE.Box3().setFromObject(boat); bw = bb.max.x - bb.min.x || 3.5; } root.add(boat); boat.userData.attachFlag(small); small.position.set(0.82, 0.35, 0);
-    dock = quay(); dock.visible = false; root.add(dock); { const bb = new THREE.Box3().setFromObject(dock); dock.position.set(-(bb.max.x + bb.min.x) / 2, -3.05 - bb.max.y, 2.2); }
+    dock = quay(); dock.visible = false; root.add(dock); { const bb = new THREE.Box3().setFromObject(dock); dock.position.set(-(bb.max.x + bb.min.x) / 2, -1.2 - bb.max.y, 2.2); }
     band = document.createElement('div');
     band.style.cssText = 'position:absolute;left:0;right:0;bottom:0;height:6.5cqw;background:#f6f3ec;color:#141414;display:none;align-items:center;justify-content:center;font:400 3cqw "Dela Gothic One",sans-serif;border-top:.5cqw solid #c8102e;z-index:11';
     band.textContent = `宏大杯　優勝 ${name}`;

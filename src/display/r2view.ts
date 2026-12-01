@@ -37,7 +37,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !lite, powerPreference: 'high-performance' });
   renderer.setPixelRatio(lite ? 1 : Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = !lite;
-  renderer.shadowMap.type = lite ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap; // 影は高画質のみ
+  renderer.shadowMap.type = lite ? THREE.BasicShadowMap : THREE.PCFShadowMap; // 影は高画質のみ（PCFSoft は three で廃止）
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
@@ -313,9 +313,9 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
       if (!rack) {
         rack = fishBoxShelf(envs.map((e) => e.initial));
         const bb = new THREE.Box3().setFromObject(rack);
-        const sc = Math.min(11.2 / (bb.max.x - bb.min.x), 2.6 / (bb.max.y - bb.min.y));
+        const sc = Math.min(11.2 / (bb.max.x - bb.min.x), 3.5 / (bb.max.y - bb.min.y));
         rack.scale.setScalar(sc);
-        rack.position.set(-((bb.max.x + bb.min.x) / 2) * sc, -1.0 - bb.min.y * sc, -0.4);
+        rack.position.set(-((bb.max.x + bb.min.x) / 2) * sc, -1.05 - bb.min.y * sc, 0.1);
         scene.add(rack);
       }
       envs.forEach((e, k) => {
@@ -487,6 +487,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     }
     champ.tick(now, dt);
     renderer.render(scene, camera);
+    if (rigs.length && !performance.getEntriesByName('numazu-first-render').length) performance.mark('numazu-first-render'); // 起動計測用
     rafId = requestAnimationFrame(tick);
   }
   function setActive(on: boolean) {
