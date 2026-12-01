@@ -35,9 +35,10 @@ function roundHtml(r: DisplayRound): string {
   const leftRule: [string, string, string] = [`${left}<em>人</em>`, '勝ち抜け枠 残り', 'rd'];
   // サドンデス: 対象者だけを大きく
   if (r.phase === 'sd' || r.phase === 'needSD') {
-    const ss = r.seats.map((s, i) => ({ s, i })).filter((x) => r.sdPlayers.includes(x.s.seatNo));
+    const n = r.seats.length;
+    const tgt = (x: DisplayRoundSeat) => r.sdPlayers.includes(x.seatNo);
     return head('SD', 'サドンデス', r.label + (r.phase === 'needSD' ? '　同点・開始待ち' : ''), [['1<em>問</em>', '正解で勝ち抜け'], ...(r.sdRemaining !== undefined ? [[`${r.sdRemaining}<em>問</em>`, '残り問題数', 'rd'] as [string, string, string]] : []), leftRule], r.questionNo) +
-      `<div class="body">${grid(ss.length, Math.min(Math.max(ss.length, 1), 4), ss.map(({ s, i }) => card(s, i, `<span class="sub">サドンデス<b>${s.status === 'win' ? '勝ち抜け' : s.status === 'out' ? '失格' : '対象'}</b></span>`, '', { st: stOf(s) })).join(''), 'padding:0 4cqw')}</div>`;
+      `<div class="body">${grid(n, cols(n), r.seats.map((s, i) => card(s, i, tgt(s) ? `<span class="sub">サドンデス<b>${s.status === 'win' ? '勝ち抜け' : s.status === 'out' ? '失格' : '対象'}</b></span>` : numO(s.o + s.score + s.c, ''), '', { st: stOf(s) + (tgt(s) ? ' sdt' : ' sdim'), chip: tgt(s) ? '<span class="chip sdchip">サドンデス</span>' : '' })).join(''))}</div>`;
   }
   const n = r.seats.length;
   switch (r.kind) {
@@ -62,7 +63,7 @@ function roundHtml(r: DisplayRound): string {
       const tieAtBorder = sorted.length > 2 && sorted[1]!.score === sorted[2]!.score;
       const top = new Set(tieAtBorder ? [] : sorted.slice(0, 2).filter((s) => s.score > 0).map((s) => s.seatNo));
       return head('SF', '準決勝　7分間タイムレース', r.label, [['○<em>＋1</em>', '正解'], ['×<em>−1</em>', '誤答'], ['2<em>人</em>', '終了時の上位が勝ち抜け', 'rd']], r.questionNo) +
-        `<div class="body"><div class="sf"><div class="timer ${t && t.started && !t.running && !t.timeUp ? 'paused' : ''}" id="sfTimer" data-rem="${t?.remainingMs ?? 0}" data-at="${t?.sentAt ?? 0}" data-run="${t?.running ? 1 : 0}"><span>残り</span><b id="sfTime">7:00</b><span class="bar" style="display:block"><i id="sfBar" style="width:100%"></i></span></div>
+        `<div class="body"><div class="sf"><div class="timer ${t && t.started && !t.running && !t.timeUp ? 'paused' : ''}" id="sfTimer" data-rem="${t?.remainingMs ?? 0}" data-at="${t?.sentAt ?? 0}" data-run="${t?.running ? 1 : 0}"><span>残り</span><b id="sfTime">7:00</b>${t?.timeUp ? '<span class="tu">タイムアップ</span>' : ''}<span class="bar" style="display:block"><i id="sfBar" style="width:100%"></i></span></div>
         ${grid(n, Math.min(Math.max(n, 1), 7), r.seats.map((s, i) => card(s, i, s.status === 'win' ? winVal(s) : numO(s.score, '点'), '', { st: s.status === 'win' ? 'win' : top.has(s.seatNo) ? 'lead' : '', chip: top.has(s.seatNo) ? '<span class="chip top">上位</span>' : '' })).join(''))}</div></div>`;
     }
     case 'F':
@@ -74,7 +75,7 @@ function roundHtml(r: DisplayRound): string {
 
 function courseHtml(c: DisplayCourse, spin: boolean): string {
   const now = c.nextChooser;
-  return head('3R', '第3ラウンド　コース選択', '1R順位の高い順に選択', [[`${c.capacity}<em>人</em>`, '各コース定員'], [`${c.chosenCount}/${c.total}`, '選択済み']]) +
+  return head('3R', '第3ラウンド　コース選択', '2R抜け順→1R順位の順に選択', [[`${c.capacity}<em>人</em>`, '各コース定員'], [`${c.chosenCount}/${c.total}`, '選択済み']]) +
     `<div class="body"><div class="c3"><div class="now"><span class="lbl">選択中</span>
       <div class="card lead" style="--fs:.82cqw;height:17cqw"><div class="face"><div class="band"><span class="seat">NEXT</span></div><div class="nm" ${nameFit(now?.displayName ?? '')}>${now ? esc(now.displayName) : '選択完了'}</div></div></div></div>
       ${c.courses.map((k) => `<div class="course ${k.remaining <= 0 ? 'full' : ''}"><h3>${esc(k.name)}<small>コース${k.id}</small></h3>

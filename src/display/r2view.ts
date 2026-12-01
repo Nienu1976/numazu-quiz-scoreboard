@@ -15,7 +15,7 @@ const LOSE = 2;
 const PLATE_C: Record<PlateKey, string> = { red: 'r', blue: 'b', yellow: 'y', green: 'g' };
 const pad = (i: number) => String(i + 1).padStart(2, '0');
 
-interface P { n: string; k: string; c: string; o: number; x: number; st: 'play' | 'win' | 'out'; rank: number; holder: boolean }
+interface P { sd: boolean; sdDim: boolean; n: string; k: string; c: string; o: number; x: number; st: 'play' | 'win' | 'out'; rank: number; holder: boolean }
 
 export interface R2View {
   /** cues が無ければ状態だけで即時反映（演出なし）。ある場合のみ、その演出を再生する */
@@ -95,7 +95,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     const p = S[i]!, rig = rigs[i];
     const reach = reachOf(i);
     if (front) {
-      const key = `${p.n}|${p.k}|${p.c}|${p.holder}|${p.st === 'win'}|${reach}`;
+      const key = `${p.n}|${p.k}|${p.c}|${p.holder}|${p.st === 'win'}|${reach}|${p.sd}`;
       if (rig.lastFrontKey !== key) {
         HT.drawCardFront(rig.frontCanvas, p, i, p.holder, p.st === 'win', reach);
         rig.frontTex.needsUpdate = true;
@@ -115,6 +115,8 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
   function syncMast(i: number) {
     const p = S[i]!, rig = rigs[i];
     const reach = reachOf(i);
+    // サドンデス中は対象外の札を暗くする
+    for (const m of [rig.cardMesh.material[4], rig.cardMesh.material[5]]) m.color.setScalar(p.sdDim ? 0.35 : 1);
     rig.haloGroup.visible = p.holder;
     rig.reachHaloGroup.visible = reach;
     rig.reachHaloGroup.scale.set(1, 1, 1);
@@ -244,7 +246,9 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
 
   /* ---- 状態の受信 ---- */
   function toState(r2: R2): P[] {
+    const sdOn = r2.phase === 'sd' || r2.phase === 'needSD';
     return r2.seats.map((s) => ({
+      sd: sdOn && r2.sdPlayers.includes(s.seatNo), sdDim: sdOn && !r2.sdPlayers.includes(s.seatNo),
       n: s.displayName, k: s.affiliation, c: s.plate ? PLATE_C[s.plate] : 'g',
       o: s.o, x: s.x, st: s.status, rank: s.winOrder ?? 0, holder: s.isHolder,
     }));

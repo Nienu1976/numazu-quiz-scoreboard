@@ -153,3 +153,6 @@
 .rnd.lite *{animation:none!important}
 .rnd .cards{padding-top:1.4cqw}
 .rnd .no{width:auto;white-space:nowrap;padding:0 1cqw;font-size:3.6cqw}
+.rnd .card.sdim{opacity:.3}
+.rnd .chip.sdchip{background:var(--aka);color:var(--shiro)}
+.rnd .timer .tu{background:var(--aka);color:var(--shiro);font:400 3cqw "Dela Gothic One",sans-serif;padding:.8cqw 1.6cqw;border:.25cqw solid var(--shiro)}

@@ -161,6 +161,21 @@ function drawFit(ctx, text, x, y, maxW, size, minSize) {
       ctx.fillText('リーチ!', rx + rw / 2, ry + rh / 2 + 2);
     }
 
+    // サドンデス対象者の印（左下・名前の下）
+    if (player.sd) {
+      const sw = 236, sh = 54, sx = 24, sy = 322;
+      ctx.fillStyle = PALETTE.aka;
+      ctx.fillRect(sx, sy, sw, sh);
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = '#000000';
+      ctx.strokeRect(sx, sy, sw, sh);
+      ctx.fillStyle = PALETTE.shiro;
+      ctx.font = '400 34px "Dela Gothic One", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('サドンデス', sx + sw / 2, sy + sh / 2 + 2);
+    }
+
     // 状態枠アクセント
     if (isWin) {
       ctx.lineWidth = 14;

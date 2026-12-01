@@ -91,8 +91,12 @@ function onState(p: DisplayPayload, cues?: DisplayCue[]) {
     if (!p.r1.finalized) return showPlain('<div class="msg">第1ラウンド　集計中</div>');
     // 1R は確定後の順位・プレート色のみ。点数は送られてこないので表示しない。
     const rows = p.r1.rows;
-    const per = Math.max(10, Math.ceil(rows.length / 3));
-    return showPlain(`<div class="r1grid" style="grid-template-rows:repeat(${per},3.6cqw)">${rows.map((r) =>
+    // 全員が1画面（16:9）に収まるよう、列数と行の高さを人数から決める（名前の可読性優先・点数は出さない）
+    const AVAIL = 51; // cqw（上3・下2の余白を引いた高さ）
+    const cols = Math.max(1, Math.ceil(rows.length / 16));
+    const per = Math.ceil(rows.length / cols);
+    const rh = Math.min(3.6, (AVAIL - (per - 1) * 0.4) / per);
+    return showPlain(`<div class="r1grid" style="grid-template-rows:repeat(${per},${rh}cqw);grid-template-columns:repeat(${cols},minmax(0,1fr));--rh:${rh}cqw">${rows.map((r) =>
       `<div class="r1row" style="--c:${PLATE_VAR[r.plate]}"><b>${r.rank}</b><span>${esc(r.displayName)}</span><i>${PLATE_JA[r.plate]}</i></div>`).join('')}</div>`);
   }
   showPlain('<div class="msg">操作画面からの送信待ち…</div>');
