@@ -93,7 +93,7 @@ export function pressPanel(d: AppData, key: string, rehearsal = false): string {
 
   let banner = '';
   if (s.phase === 'needSD') banner = `<div class="banner">同点のためサドンデス（${s.sdPending!.players.map((id) => esc(label(d, id))).join('・')}で残り${s.sdPending!.slots}枠）　<button class="btn warn" data-act="sd-start" data-u="${k}">サドンデスを始める</button></div>`;
-  else if (s.phase === 'sd') banner = `<div class="banner">サドンデス中（1○1×・${s.sd!.questionCount}/${s.sd!.maxQuestions}問）</div>`;
+  else if (s.phase === 'sd') banner = `<div class="banner">サドンデス中（1○1×・残り${s.sd!.maxQuestions - s.sd!.questionCount}問）— 対象者: ${s.sd!.players.map((id) => esc(label(d, id))).join('・')}</div>`;
   else if (s.phase === 'done') banner = `<div class="banner">${esc(c.ref.label)} 終了${fin ? '（確定済み）' : ''}　<span class="result">${(s.finalRanking ?? []).map((id, i) => `<span style="color:var(--ink)">${i + 1}. ${esc(label(d, id))}</span>`).join('')}</span></div>`;
   else if (s.kind === 'SF' && s.timeUp) banner = `<div class="banner">タイムアップ — ${s.inputClosed ? '入力を締め切りました。「判定確定」を押してください' : '読まれている問題が終わるまで入力できます。終わったら「判定確定」'}</div>`;
 
@@ -260,7 +260,9 @@ export function stageAct(d: AppData, act: string, el: HTMLElement): StageResult 
     case 'sd-custom': {
       const ids = [...document.querySelectorAll<HTMLInputElement>('input.sdp:checked')].map((x) => x.value);
       const slots = Number((document.getElementById('sdslots') as HTMLInputElement | null)?.value) || 1;
-      return ids.length >= 2 ? ev({ type: 'sdStart', playerIds: ids, slots }) : undefined;
+      if (ids.length < 2) return undefined;
+      if (!confirm(`サドンデスを始めます。対象 ${ids.length}人・取り合う枠 ${slots}。よろしいですか？`)) return undefined;
+      return ev({ type: 'sdStart', playerIds: ids, slots }) : undefined;
     }
     case 'env': return ev({ type: 'selectEnvelope', envelopeId: el.dataset.e! });
     case 'undo': return { data: uUndo(d, u!) };

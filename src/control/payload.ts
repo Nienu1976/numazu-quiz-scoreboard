@@ -30,6 +30,7 @@ export function buildPayload(d: AppData, now = Date.now()): DisplayPayload {
           questionCount: s.questionCount, questionNo: r2QuestionNo(d, gi) ?? 0, seats,
           sdPlayers: (s.sd?.players ?? s.sdPending?.players ?? []).map(seatNoOf),
           finalRanking: s.finalRanking ? s.finalRanking.map(seatNoOf) : null,
+          ...(s.sd && !s.sd.finished ? { sdRemaining: s.sd.maxQuestions - s.sd.questionCount } : {}),
         },
       };
     }
@@ -58,6 +59,7 @@ export function buildPayload(d: AppData, now = Date.now()): DisplayPayload {
           questionNo: s.questionBase + s.questionCount + (s.sd?.questionCount ?? 0) + 1,
           seats, sdPlayers: (s.sd?.players ?? s.sdPending?.players ?? []).map(seatNoOf),
           finalRanking: s.finalRanking ? s.finalRanking.map(seatNoOf) : null,
+          ...(s.sd && !s.sd.finished ? { sdRemaining: s.sd.maxQuestions - s.sd.questionCount } : {}),
           ...(s.kind === '3R-C' ? { envelopes: s.envelopes.map((e) => ({ id: e.id, questionNo: e.questionNo, initial: e.initial, used: e.used, current: e.id === s.currentEnvelope })) } : {}),
           ...(s.kind === 'SF' ? { timer: { started: t.started, running: t.running, timeUp: s.timeUp, inputClosed: s.inputClosed, remainingMs: remainingMs(t, now), sentAt: now } } : {}),
         },

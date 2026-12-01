@@ -24,6 +24,8 @@ export interface DisplayRound {
   seatsToWin: number; winCount: number; questionCount: number; questionNo: number;
   seats: DisplayRoundSeat[];
   sdPlayers: number[]; finalRanking: number[] | null;
+  /** サドンデス中の残り問題数（SD中のみ） */
+  sdRemaining?: number;
   /** 3R-C: 封筒（問題番号＋冒頭1単語）。used=出題済み、current=いま出題中 */
   envelopes?: { id: string; questionNo: number; initial: string; used: boolean; current: boolean }[];
   /** SF: 残り時間。表示側は remainingMs を sentAt 時点の値として、running の間ローカルで減らす */
@@ -63,6 +65,7 @@ export interface DisplayPayload {
     questionNo?: number;
     seats: DisplaySeat[];
     sdPlayers: number[]; // SD 対象の席番
+    sdRemaining?: number; // サドンデス中の残り問題数
     finalRanking: number[] | null; // 席番の順位並び
   };
 }
