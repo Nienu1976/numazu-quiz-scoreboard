@@ -82,3 +82,24 @@ describe('通し問題番号', () => {
     expect(buildPayload({ ...d, ui: { tab: 'r2', group: 0 } }).r2!.questionNo).toBe(103);
   });
 });
+
+describe('1R 同点の決め手の記録', () => {
+  it('イベントとして記録・undo でき、表示ペイロードには出ない（D3）', async () => {
+    const { r1Undo, r1State } = await import('../store');
+    let d = addPlayers(emptyData(), [{ displayName: 'A' }, { displayName: 'B' }] as never);
+    const [a, b] = d.players.map((p) => p.id);
+    d = r1Dispatch(d, { type: 'setScore', playerId: a, score: 50 });
+    d = r1Dispatch(d, { type: 'setScore', playerId: b, score: 50 });
+    d = r1Dispatch(d, { type: 'setTieInput', playerId: b, field: 'half', value: 31 });
+    d = r1Dispatch(d, { type: 'setTieInput', playerId: a, field: 'rps', value: 1 });
+    expect(r1State(d).tieInputs[b]).toEqual({ half: 31 });
+    expect(d.r1Events.filter((e) => e.type === 'setTieInput')).toHaveLength(2);
+    d = r1Dispatch(d, { type: 'finalize' });
+    const json = JSON.stringify(buildPayload(d));
+    expect(json).not.toContain('tieInput');
+    expect(json).not.toContain('"half"');
+    expect(json).not.toContain('31');
+    const u = r1Undo({ ...d, r1Events: d.r1Events.slice(0, -1) });
+    expect(u.r1Events.filter((e) => e.type === 'setTieInput')).toHaveLength(1);
+  });
+});

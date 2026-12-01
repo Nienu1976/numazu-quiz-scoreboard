@@ -33,16 +33,17 @@ export function parseBackup(text: string): { data: AppData; savedAt: string } {
 const csvCell = (v: unknown) => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const OP: Record<string, string> = {
   correct: '○', wrong: '×', through: 'スルー', setScore: '点数入力', finalize: '確定', abort: '打ち切り', sdStart: 'サドンデス開始',
-  selectEnvelope: '封筒選択', courseRoll: 'ルーレット', courseWish: 'コース希望', courseConfirm: 'コース確定', setTieOrder: '同点並べ替え',
+  selectEnvelope: '封筒選択', courseRoll: 'ルーレット', courseWish: 'コース希望', courseConfirm: 'コース確定', setTieOrder: '同点並べ替え', setTieInput: '同点の決め手入力',
 };
 
+const TIE_LABEL: Record<string, string> = { half: '前半得点', streak1: '第1連答', streak2: '第2連答', rps: 'じゃんけん' };
 export function eventsCsv(d: AppData): string {
   const name = (id?: string) => d.players.find((p) => p.id === id)?.displayName ?? id ?? '';
   const rows: unknown[][] = [['通番', 'ラウンド', '組', '操作', '対象（表示名）', '点数']];
   let n = 0;
   const add = (round: string, group: string, evs: AppData['r1Events']) => evs.forEach((e) => {
-    const x = e as { type: string; playerId?: string; score?: number };
-    rows.push([++n, round, group, OP[x.type] ?? x.type, name(x.playerId), x.type === 'setScore' ? x.score : '']);
+    const x = e as { type: string; playerId?: string; score?: number; field?: string; value?: number | null };
+    rows.push([++n, round, group, OP[x.type] ?? x.type, name(x.playerId), x.type === 'setScore' ? x.score : x.type === 'setTieInput' ? `${TIE_LABEL[x.field ?? ''] ?? ''}=${x.value ?? '消去'}` : '']);
   });
   add('1R', '', d.r1Events);
   (d.r2Events ?? []).forEach((evs, i) => add('2R', `第${i + 1}組`, evs));

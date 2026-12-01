@@ -15,12 +15,16 @@ export type Event =
   | { type: 'courseWish'; playerId: string } // 3R: 出たコースの希望者トグル
   | { type: 'courseConfirm' } // 3R: 希望者を確定
   | { type: 'setTieOrder'; playerIds: string[] } // 1R同点ブロックの手動並べ替え
+  | { type: 'setTieInput'; playerId: string; field: TieField; value: number | null } // 1R同点の追加入力（null=消去）
   | { type: 'abort' } // 打ち切り / SFの判定確定
   | { type: 'timeUp' } // SF: タイムアップ（以降は押し込み分1回のみ）
   | { type: 'withdraw'; playerId: string } // 途中棄権（N9暫定: 失格扱い）
   | { type: 'setConfig'; config: Partial<EngineConfig> } // 設定値の変更（以降の計算にのみ効く）
   | { type: 'sdStart'; playerIds?: string[]; slots?: number } // playerIds 指定=運営が任意の対象者でSD開始（本戦中でも可）
   | { type: 'finalize' };
+
+/** 1R同点の決め手: 前半得点 → 第1連答 → 第2連答 → じゃんけん順位（小さいほど上位） */
+export type TieField = 'half' | 'streak1' | 'streak2' | 'rps';
 
 export interface Entry {
   playerId: string;

@@ -2,7 +2,7 @@ import './style.css';
 import '../display/fonts/biz-udpgothic-700.css';
 import '../display/fonts/big-shoulders-900.css';
 import '../display/fonts/dela-gothic-one.css';
-import { canAnswer, canFinalize, rank1R, remainingMs, replayTimer } from '../engine';
+import { TIE_FIELDS, canAnswer, canFinalize, rank1R, remainingMs, replayTimer } from '../engine';
 import { CHANNEL_NAME, type ChannelMessage, type DisplayCue } from '../shared/protocol';
 import { buildCues, buildRoundCues } from '../shared/cues';
 import { introPayload, introSync, mountIntro } from './intro';
@@ -191,14 +191,21 @@ function viewR1(): string {
   const fin = s.finalized;
   const act = data.players.filter((p) => !p.absent);
   const missing = act.filter((p) => s.scores[p.id] === undefined).length;
+  const tiedIds = new Set(rk.tieBlocks.flat());
   const rows = data.players.map((p, i) => {
     const r = rk.ranks[p.id];
     const pl = rk.plates[p.id];
+    const tied = tiedIds.has(p.id);
+    const tieCell = tied
+      ? TIE_FIELDS.map((f) => `<label class="tiein">${f.label}<input type="number" data-chg="tie" data-id="${p.id}" data-f="${f.field}" min="${f.field === 'rps' ? 1 : 0}" max="999" step="1" value="${s.tieInputs[p.id]?.[f.field] ?? ''}" ${fin ? 'disabled' : ''}></label>`).join('')
+      : '';
     return `<tr class="${p.absent ? 'dim' : ''}"><td class="num">${p.entryNo}</td><td>${esc(p.displayName)}</td><td>${esc(p.affiliation)}</td>
       <td>${p.absent ? '欠席' : `<input type="number" class="score" data-chg="score" data-id="${p.id}" data-i="${i}" min="0" max="100" step="1" value="${s.scores[p.id] ?? ''}" ${fin ? 'disabled' : ''}>`}</td>
       <td class="num" style="font-size:20px">${r ?? ''}</td>
-      <td>${pl ? `<span class="plate ${pl}">${PLATE_JA[pl]}</span>` : ''}</td></tr>`;
+      <td>${pl ? `<span class="plate ${pl}">${PLATE_JA[pl]}</span>` : ''}</td>
+      <td class="tiecell">${tieCell}</td></tr>`;
   }).join('');
+  const unres = rk.unresolved.map((u) => `<li>${u.rank}位〜${u.rank + u.playerIds.length - 1}位の同点（${u.playerIds.map((id) => esc(data.players.find((p) => p.id === id)?.displayName ?? id)).join('・')}）が未解決: ${u.reason}${u.boundary ? '【プレート境界をまたぎます】' : ''}</li>`).join('');
   return `
   <div class="panel"><h2>1R 100問ペーパー 点数入力</h2>
     <div class="row stickybar">
@@ -207,9 +214,9 @@ function viewR1(): string {
         ? `<span class="banner" style="margin:0">1R 確定済み</span><button class="btn danger" data-act="r1-unfinalize" ${data.groups ? 'disabled title="組分け後は取り消せません"' : ''}>確定を取り消す</button>`
         : `<button class="btn pri" data-act="r1-finalize" ${canFinalize(s) && act.length ? '' : 'disabled'}>1Rを確定する</button><span>${missing ? `未入力 ${missing}人` : '全員入力済み'}</span>`}
     </div>
-    ${rk.boundaryTies.length && !fin ? `<div class="warn-box">プレート境界（${rk.boundaryTies.map((x) => `${x}位/${x + 1}位`).join('、')}）で同点です。現在は受付番号の小さい順で順位を決めています。主催者の指示と違う場合は確定前に確認してください。</div>` : ''}
-    <p class="note">入力して Enter で次の人へ。同点は受付番号の小さい順（暫定 A14）。順位・プレートは入力のたびに更新されます。</p>
-    <div class="scroll"><table><thead><tr><th>受付</th><th>表示名</th><th>所属</th><th>点数</th><th>順位</th><th>プレート</th></tr></thead><tbody>${rows || '<tr><td colspan="6">参加者がいません</td></tr>'}</tbody></table></div>
+    ${unres && !fin ? `<div class="warn-box">同点を決め手（前半得点・第1連答・第2連答・じゃんけん）で解消できていません。解消するまでは受付番号の小さい順で仮決めしています。<ul>${unres}</ul>主催者の指示と違う場合は確定前に入力してください。</div>` : ''}
+    <p class="note">入力して Enter で次の人へ。総得点が同じ人の行にだけ「前半得点・第1連答・第2連答・じゃんけん（同点内の順位）」の入力欄が出ます（総得点→前半→第1連答→第2連答→じゃんけんの順に判定）。順位・プレートは入力のたびに更新されます。</p>
+    <div class="scroll"><table><thead><tr><th>受付</th><th>表示名</th><th>所属</th><th>点数</th><th>順位</th><th>プレート</th><th>同点の決め手</th></tr></thead><tbody>${rows || '<tr><td colspan="7">参加者がいません</td></tr>'}</tbody></table></div>
   </div>`;
 }
 
@@ -366,6 +373,11 @@ app.addEventListener('change', async (e) => {
   }
   const k = el.dataset.chg;
   if (k === 'pl') set(updatePlayer(data, el.dataset.id!, { [el.dataset.f!]: el.value } as never));
+  else if (k === 'tie') {
+    const v = el.value.trim();
+    set(r1Dispatch(data, { type: 'setTieInput', playerId: el.dataset.id!, field: el.dataset.f as never, value: v === '' ? null : Number(v) }));
+    render();
+  }
   else if (k === 'absent') set(updatePlayer(data, el.dataset.id!, { absent: el.checked }));
   else if (k === 'score' || k === 'exr1score') { if (!commitScore(el)) render(); }
 });

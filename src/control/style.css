@@ -147,3 +147,4 @@ header.top{display:block;border-bottom:0}
 .course-col.closed{background:#efe7d3}
 .course-col .tag{font-size:12px;background:var(--ai);color:#fff;padding:2px 6px;vertical-align:middle}
 .course-col .over{color:var(--aka)}
+.tiecell{white-space:nowrap}.tiein{display:inline-flex;flex-direction:column;font-size:12px;margin-right:6px}.tiein input{width:4.5em;font-size:15px;text-align:right;background:#fff8d8}
