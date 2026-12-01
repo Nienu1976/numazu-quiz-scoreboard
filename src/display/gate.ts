@@ -13,8 +13,9 @@ export class CueGate {
 
   handle(payload: DisplayPayload, cues: DisplayCue[] | undefined): Decision {
     // 演出を再生してよいのは 2R（組）と 1R結果発表（組）のみ。種類や組が変わった直後は必ず即時反映
-    const group = payload.stage === 'r2' && payload.r2 ? payload.r2.groupIndex : payload.stage === 'intro' && payload.intro ? payload.intro.groupIndex : null;
-    const key = group === null ? null : `${payload.stage}:${group}`;
+    const group = payload.stage === 'r2' && payload.r2 ? payload.r2.groupIndex : payload.stage === 'intro' && payload.intro ? payload.intro.groupIndex
+      : payload.stage === 'round' && payload.round ? payload.round.unitIndex : payload.stage === 'course' ? 0 : null;
+    const key = group === null ? null : `${payload.stage}:${payload.stage === 'round' ? payload.round!.unitKey : ''}:${group}`;
     const prevKey = this.lastKey;
     this.lastKey = key;
     const list = cues ?? [];

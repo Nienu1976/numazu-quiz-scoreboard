@@ -63,3 +63,25 @@ describe('CueGate（1R結果発表）', () => {
     expect(g.handle(intro(0, 1), [next('n3', 0, 1)]).mode).toBe('instant');
   });
 });
+
+describe('CueGate（3R以降）', () => {
+  const rd = (unitKey: string, unitIndex: number): DisplayPayload => ({
+    v: 1, at: 0, stage: 'round',
+    round: { kind: '3R-A', unitKey, label: '', unitIndex, unitCount: 3, phase: 'main', seatsToWin: 4, winCount: 0, questionCount: 0, questionNo: 1, seats: [], sdPlayers: [], finalRanking: null },
+  });
+  it('同じユニットの演出だけ再生。ユニット切替・undoは即時、二重受信は無視', () => {
+    const g = new CueGate();
+    g.handle(rd('u1', 0), undefined);
+    expect(g.handle(rd('u1', 0), [cue('r1', 0, 'wrong')]).mode).toBe('play');
+    expect(g.handle(rd('u1', 0), [cue('r1', 0, 'wrong')]).mode).toBe('ignore');
+    expect(g.handle(rd('u1', 0), undefined).mode).toBe('instant');
+    expect(g.handle(rd('u2', 1), [cue('r2', 1, 'correct')]).mode).toBe('instant');
+  });
+  it('コース選択のルーレット演出は1回だけ', () => {
+    const g = new CueGate();
+    const co: DisplayPayload = { v: 1, at: 0, stage: 'course', course: { capacity: 10, chosenCount: 0, total: 30, nextChooser: null, courses: [] } };
+    g.handle(co, undefined);
+    expect(g.handle(co, [cue('ro1', 0, 'roulette', undefined as unknown as number)]).mode).toBe('play');
+    expect(g.handle(co, [cue('ro1', 0, 'roulette', undefined as unknown as number)]).mode).toBe('ignore');
+  });
+});

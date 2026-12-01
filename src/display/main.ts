@@ -5,6 +5,7 @@ import { CHANNEL_NAME, type ChannelMessage, type DisplayCue, type DisplayPayload
 import { createR2View } from './r2view';
 import { CueGate } from './gate';
 import { createIntroView } from './intro';
+import { createRoundsView } from './rounds';
 
 const app = document.getElementById('app')!;
 app.innerHTML = `
@@ -29,6 +30,7 @@ app.innerHTML = `
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const stage = $('stage'), plain = $('plain'), hd = $('hd');
 const introView = createIntroView(stage);
+const roundsView = createRoundsView(stage);
 const view = createR2View(stage, $<HTMLCanvasElement>('glCanvas'), $('flash'), { label: $('grp'), left: $('left') });
 
 const PLATE_VAR: Record<PlateKey, string> = { red: 'var(--p-r)', blue: 'var(--p-b)', yellow: 'var(--p-y)', green: 'var(--p-g)' };
@@ -37,6 +39,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 function showPlain(html: string) {
   introView.el.classList.remove('on');
+  roundsView.el.classList.remove('on');
   plain.innerHTML = html;
   plain.classList.add('on');
   hd.style.display = 'none';
@@ -49,7 +52,21 @@ const gate = new CueGate();
 function onState(p: DisplayPayload, cues?: DisplayCue[]) {
   const d = gate.handle(p, cues);
   if (d.mode === 'ignore') return; // 再生済みの演出の重複受信
+  if ((p.stage === 'round' && p.round) || (p.stage === 'course' && p.course) || (p.stage === 'exr1' && p.exr1)) {
+    plain.classList.remove('on');
+    hd.style.display = 'none';
+    $('flash').style.visibility = 'hidden';
+    view.setActive(false);
+    introView.el.classList.remove('on');
+    roundsView.el.classList.add('on');
+    const cues = d.mode === 'play' ? d.cues : undefined;
+    if (p.round) roundsView.round(p.round, cues);
+    else if (p.course) roundsView.course(p.course, cues);
+    else if (p.exr1) roundsView.exr1(p.exr1);
+    return;
+  }
   if (p.stage === 'intro' && p.intro) {
+    roundsView.el.classList.remove('on');
     plain.classList.remove('on');
     hd.style.display = 'none';
     $('flash').style.visibility = 'hidden';
@@ -60,6 +77,7 @@ function onState(p: DisplayPayload, cues?: DisplayCue[]) {
   }
   if (p.stage === 'r2' && p.r2) {
     introView.el.classList.remove('on');
+    roundsView.el.classList.remove('on');
     plain.classList.remove('on');
     const qn = p.r2.questionNo ?? 0;
     $('qno').hidden = !(qn > 0);
