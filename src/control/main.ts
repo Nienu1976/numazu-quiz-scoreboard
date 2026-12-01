@@ -247,7 +247,7 @@ app.addEventListener('click', (e) => {
   const sr = stageAct(data, a, el);
   if (sr) {
     if (sr.cues) return set(sr.data, sr.cues);
-    if (['ans', 'through', 'abort', 'sd-start', 'timer', 'env'].includes(a)) return setWithCues(sr.data);
+    if (['ans', 'through', 'abort', 'sd-start', 'sd-custom', 'timer', 'env'].includes(a)) return setWithCues(sr.data);
     return set(sr.data, undefined, sr.snap);
   }
   switch (a) {

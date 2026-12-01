@@ -119,7 +119,20 @@ export function pressPanel(d: AppData, key: string, rehearsal = false): string {
       ${fin ? `<button class="btn" data-act="unfinalize" data-u="${k}" ${canUnfinalizeUnit(d, key) ? '' : 'disabled title="次のラウンドが作られているため取り消せません"'}>確定を取り消す</button>` : ''}
     </div>
   </div>
+  ${s.phase === 'main' && !fin ? customSd(d, key, s) : ''}
   ${rehearsal ? `<div class="rehearsal-tools"><b>リハーサル</b> <button class="btn" data-act="rh-step" data-u="${k}" ${s.phase === 'done' ? 'disabled' : ''}>ランダムに1手</button> <button class="btn" data-act="rh-run" data-u="${k}" ${s.phase === 'done' ? 'disabled' : ''}>終了まで自動進行</button></div>` : ''}`;
+}
+
+/** 任意の対象者でサドンデスを始める（本戦中から。在席2人以上、残り枠以内） */
+function customSd(d: AppData, key: string, s: RoundState): string {
+  const play = s.seats.filter((x) => x.status === 'play');
+  const left = s.seatsToWin - s.seats.filter((x) => x.status === 'win').length;
+  if (play.length < 2 || left < 1) return '';
+  return `<details class="panel" style="margin-top:10px"><summary><b>サドンデスを始める（対象者を選ぶ）</b></summary>
+    <p class="note">対象の人にチェックを入れ、取り合う枠数を決めて始めます（1○1×。勝った人が勝ち抜け）。始める前に、必ず対象者を声に出して確認してください。</p>
+    <div class="row">${play.map((x) => `<label class="ord"><input type="checkbox" class="sdp" value="${x.playerId}"> ${x.seatNo}. ${esc(label(d, x.playerId))}</label>`).join('')}</div>
+    <div class="row" style="margin-top:8px"><label>取り合う枠 <input type="number" id="sdslots" min="1" max="${left}" value="1" style="width:4em"></label>
+      <button class="btn warn" data-act="sd-custom" data-u="${esc(key)}">選んだ人でサドンデス開始</button></div></details>`;
 }
 
 function envelopePanel(d: AppData, key: string, s: RoundState): string {
@@ -244,6 +257,11 @@ export function stageAct(d: AppData, act: string, el: HTMLElement): StageResult 
     case 'through': return ev({ type: 'through' });
     case 'abort': return ev({ type: 'abort' });
     case 'sd-start': return ev({ type: 'sdStart' });
+    case 'sd-custom': {
+      const ids = [...document.querySelectorAll<HTMLInputElement>('input.sdp:checked')].map((x) => x.value);
+      const slots = Number((document.getElementById('sdslots') as HTMLInputElement | null)?.value) || 1;
+      return ids.length >= 2 ? ev({ type: 'sdStart', playerIds: ids, slots }) : undefined;
+    }
     case 'env': return ev({ type: 'selectEnvelope', envelopeId: el.dataset.e! });
     case 'undo': return { data: uUndo(d, u!) };
     case 'finalize': return { data: uDispatch(d, u!, { type: 'finalize' }), snap: `${calcUnits(d).find((x) => x.ref.key === u)?.ref.label ?? ''} 確定` };

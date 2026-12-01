@@ -35,3 +35,20 @@ describe('通し進行（1R→F）', () => {
     expect(units.filter((u) => u.ref.kind === 'SF').map((u) => u.ref.seats.length)).toEqual([7, 7]);
   });
 });
+
+import { r2Dispatch, makeGroups, r1Dispatch, r2State } from '../store';
+import { randomScores } from '../rehearsal';
+describe('任意対象者のサドンデス', () => {
+  it('本戦中に対象者を選んで始め、1○で勝者が勝ち抜ける', () => {
+    const rng = seeded(3);
+    let d = addPlayers(emptyData(), dummyPlayers(24, rng));
+    d = makeGroups(r1Dispatch(randomScores(d, rng), { type: 'finalize' }), 2);
+    const ids = d.groups![0].slice(8, 11);
+    d = r2Dispatch(d, 0, { type: 'sdStart', playerIds: ids, slots: 1 });
+    expect(r2State(d, 0)!.phase).toBe('sd');
+    d = r2Dispatch(d, 0, { type: 'correct', playerId: ids[1] });
+    const s = r2State(d, 0)!;
+    expect(s.seats.find((x) => x.playerId === ids[1])!.status).toBe('win');
+    expect(s.phase).toBe('main');
+  });
+});
