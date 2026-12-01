@@ -30,19 +30,22 @@ export const emptyData = (): AppData => ({
   v: 1, nextNo: 1, players: [], r1Events: [], groupCount: 5, groups: null, r2Events: [], ui: { tab: 'players', group: 0 },
 });
 
+/** 保存データ（localStorage・バックアップJSON・IndexedDB共通）を検証して AppData に整える。不正なら null */
+export function normalizeData(raw: unknown): AppData | null {
+  const d = raw as AppData | null;
+  if (!d || typeof d !== 'object' || d.v !== 1 || !Array.isArray(d.players) || !Array.isArray(d.r1Events)) return null;
+  const players = d.players.map((p) => {
+    const o = p as Player & { ki?: string }; // 旧データ（卒業期 ki）→ 所属 affiliation
+    const { ki, ...rest } = o;
+    return { ...rest, affiliation: o.affiliation ?? ki ?? '' };
+  });
+  return { ...emptyData(), ...d, players };
+}
+
 export function loadData(storage: Pick<Storage, 'getItem'> = localStorage): AppData {
   try {
     const raw = storage.getItem(STORAGE_KEY);
-    if (!raw) return emptyData();
-    const d = JSON.parse(raw) as AppData;
-    if (!d || d.v !== 1) return emptyData();
-    // 旧データ（卒業期 ki）→ 所属 affiliation
-    d.players = (d.players ?? []).map((p) => {
-      const o = p as Player & { ki?: string };
-      const { ki, ...rest } = o;
-      return { ...rest, affiliation: o.affiliation ?? ki ?? '' };
-    });
-    return { ...emptyData(), ...d };
+    return (raw && normalizeData(JSON.parse(raw))) || emptyData();
   } catch { return emptyData(); }
 }
 export function saveData(d: AppData, storage: Pick<Storage, 'setItem'> = localStorage) {

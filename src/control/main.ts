@@ -5,6 +5,9 @@ import { buildCues } from '../shared/cues';
 import { decodeCsvBytes, parseCsv, rowsToPlayers } from './csv';
 import { buildPayload } from './payload';
 import {
+  backupFileName, csvFileName, download, eventsCsv, exportBackup, listSnapshots, parseBackup, saveSnapshot, type Snapshot,
+} from './backup';
+import {
   addPlayers, defaultGroupCount, emptyData, loadData, makeGroups, r1Dispatch, r1Finalized, r1State, r1Undo,
   r1Unfinalize, r2Dispatch, r2State, r2Undo, r2Unfinalize, removePlayer, resetGroups, saveData, swapSeats,
   updatePlayer, type AppData, type Tab,
@@ -21,18 +24,43 @@ const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '
 function broadcast(cues?: DisplayCue[]) { ch.postMessage({ type: 'state', payload: buildPayload(data), ...(cues?.length ? { cues } : {}) } satisfies ChannelMessage); }
 ch.onmessage = (e: MessageEvent<ChannelMessage>) => { if (e.data.type === 'hello') broadcast(); };
 
-function set(next: AppData, cues?: DisplayCue[]) {
+let snapOpen = false;
+let snaps: Snapshot[] = [];
+let backupMsg = '';
+
+/** snap を渡すと、IndexedDB に自動バックアップ（直近数世代）を残す */
+function set(next: AppData, cues?: DisplayCue[], snap?: string) {
   data = next;
   saveData(data);
   render();
   broadcast(cues);
+  if (snap) {
+    saveSnapshot(snap, data).then(() => { backupMsg = ''; if (snapOpen) void refreshSnaps(); })
+      .catch(() => { backupMsg = '⚠ 自動バックアップに失敗しました（「バックアップ書き出し」で手動保存してください）'; render(); });
+  }
 }
-
 // 2Rの「操作1回」だけ、前後のスナップショットから演出イベントを作って一緒に送る（1手戻す・組切替・手動変更では作らない）
 function setWithCues(next: AppData) {
   const before = buildPayload(data).r2;
   const after = buildPayload(next).r2;
   set(next, buildCues(before, after));
+}
+
+async function refreshSnaps() {
+  try { snaps = await listSnapshots(); } catch { snaps = []; }
+  render();
+}
+const fmtTime = (iso: string) => new Date(iso).toLocaleString('ja-JP');
+const countEvents = (d: AppData) => d.r1Events.length + d.r2Events.reduce((a, e) => a + e.length, 0);
+
+function dialogSnaps(): string {
+  if (!snapOpen) return '';
+  const rows = snaps.map((x) => `<tr><td>${esc(fmtTime(x.savedAt))}</td><td>${esc(x.label)}</td><td>${x.data.players.length}人 / 操作${countEvents(x.data)}件</td>
+    <td><button class="btn" data-act="snap-restore" data-id="${x.id}">この時点に戻す</button></td></tr>`).join('');
+  return `<div class="modal"><div class="panel"><h2>自動バックアップ（直近の確定時点）</h2>
+    <p class="note">確定操作のたびに、このPCのブラウザ内（IndexedDB）に保存されています。別PCへ移すときは「バックアップ書き出し」を使ってください。</p>
+    <table><thead><tr><th>保存時刻</th><th>きっかけ</th><th>内容</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="4">まだありません</td></tr>'}</tbody></table>
+    <div class="row" style="margin-top:10px"><button class="btn navy" data-act="snap-now">今すぐ保存</button><button class="btn" data-act="snap-close">閉じる</button></div></div></div>`;
 }
 
 // ---------- 投影開始（外部ディスプレイへ全画面） ----------
@@ -73,7 +101,14 @@ function render() {
   app.innerHTML = `
   <header class="top"><h1>沼東OB例会 操作画面</h1>
     <nav class="tabs">${tabBtn('players', '参加者')}${tabBtn('r1', '1R 点数入力')}${tabBtn('r2', '2R 早押し', !fin)}</nav>
-    <div class="sp"></div><button class="btn pri" data-act="project" title="外部ディスプレイに表示画面を全画面で開きます">投影開始</button><span class="meta" id="projmsg"></span><div class="meta">自動保存中（この画面を閉じても復元されます）</div></header>
+    <div class="sp"></div><button class="btn pri" data-act="project" title="外部ディスプレイに表示画面を全画面で開きます">投影開始</button><span class="meta" id="projmsg"></span><div class="hbtns">
+      <button class="hb" data-act="bk-export" title="参加者と全操作を1つのファイルに保存">バックアップ書き出し</button>
+      <label class="hb">バックアップ読み込み<input type="file" id="bkfile" accept=".json,application/json" hidden></label>
+      <button class="hb" data-act="snap-open">自動バックアップ</button>
+      <button class="hb" data-act="log-csv">記録CSV</button>
+    </div>
+    <div class="meta">${backupMsg ? esc(backupMsg) : '自動保存中（この画面を閉じても復元されます）'}</div></header>
+  ${dialogSnaps()}
   <main>${data.ui.tab === 'players' ? viewPlayers() : data.ui.tab === 'r1' ? viewR1() : viewR2()}</main>`;
 }
 
@@ -222,11 +257,11 @@ app.addEventListener('click', (e) => {
     case 'del': if (confirm('この参加者を削除しますか？')) set(removePlayer(data, el.dataset.id!)); return;
     case 'reset-all': if (confirm('参加者・点数・早押しの記録をすべて消去します。よろしいですか？')) set(emptyData()); return;
     case 'r1-undo': return set(r1Undo(data));
-    case 'r1-finalize': return set(r1Dispatch(data, { type: 'finalize' }));
+    case 'r1-finalize': return set(r1Dispatch(data, { type: 'finalize' }), undefined, '1R確定');
     case 'r1-unfinalize': return set(r1Unfinalize(data));
     case 'make-groups': {
       const n = Number((document.getElementById('gcount') as HTMLInputElement).value) || 1;
-      return set(makeGroups(data, n));
+      return set(makeGroups(data, n), undefined, '2R組分け作成');
     }
     case 'regroup': if (confirm('組分けをやり直します。よろしいですか？')) set(resetGroups(data)); return;
     case 'swap': {
@@ -238,7 +273,19 @@ app.addEventListener('click', (e) => {
     case 'abort': if (confirm('問題数上限などでこの組を打ち切ります。よろしいですか？')) setWithCues(r2Dispatch(data, gi, { type: 'abort' })); return;
     case 'sd-start': return setWithCues(r2Dispatch(data, gi, { type: 'sdStart' }));
     case 'undo': return set(r2Undo(data, gi));
-    case 'finalize': return set(r2Dispatch(data, gi, { type: 'finalize' }));
+    case 'finalize': return set(r2Dispatch(data, gi, { type: 'finalize' }), undefined, `2R 第${gi + 1}組 確定`);
+    case 'bk-export': return download(backupFileName(), exportBackup(data), 'application/json');
+    case 'log-csv': return download(csvFileName(), eventsCsv(data), 'text/csv');
+    case 'snap-open': snapOpen = true; return void refreshSnaps();
+    case 'snap-close': snapOpen = false; return render();
+    case 'snap-now': return set(data, undefined, '手動保存');
+    case 'snap-restore': {
+      const x = snaps.find((v) => String(v.id) === el.dataset.id);
+      if (!x) return;
+      if (!confirm(`${fmtTime(x.savedAt)}（${x.label}）の時点に戻します。現在の内容は置き換わります。よろしいですか？`)) return;
+      snapOpen = false;
+      return set(x.data, undefined, '履歴から復元');
+    }
     case 'unfinalize': return set(r2Unfinalize(data, gi));
   }
 });
@@ -260,6 +307,17 @@ function focusScore(i: number) {
 
 app.addEventListener('change', async (e) => {
   const el = e.target as HTMLInputElement;
+  if (el.id === 'bkfile' && el.files?.[0]) {
+    try {
+      const { data: nd, savedAt } = parseBackup(await el.files[0].text());
+      const when = savedAt ? fmtTime(savedAt) : '日時不明';
+      if (confirm(`バックアップ（${when}保存・参加者${nd.players.length}人・操作${countEvents(nd)}件）を読み込みます。\n現在の内容はすべて置き換わります。よろしいですか？`)) {
+        set({ ...nd, ui: { ...nd.ui } }, undefined, '読み込み後');
+      }
+    } catch (err) { alert(`読み込めませんでした: ${(err as Error).message}`); }
+    el.value = '';
+    return;
+  }
   if (el.id === 'csv' && el.files?.[0]) {
     const text = decodeCsvBytes(await el.files[0].arrayBuffer());
     const list = rowsToPlayers(parseCsv(text));
