@@ -93,3 +93,46 @@ td input[type=text]{width:100%}
 .env.used{background:var(--kinari2);color:#8d8371}.env.used i{position:absolute;right:4px;top:2px;font-size:11px}
 .env.cur{background:var(--p-y);outline:3px solid #000}
 .env:hover:not(:disabled){outline:3px solid var(--p-y)}
+
+/* ===== v2: 操作画面デザイン仕様（design_system.md C）
+   色の意味: 赤=○ / 藍=× / 黄=戻す・リハーサル / 緑=確定・次へ / 錆の枠=取り返しがつかない操作 ===== */
+body{font-family:"BIZ UDPGothic","Yu Gothic UI","Hiragino Sans","Meiryo",sans-serif}
+.num,.who .sn,.who .sc,.timerbar .tm,.qno b,.state b.num{font-family:"Big Shoulders Stencil Display","Arial Narrow",Impact,sans-serif;font-weight:900}
+h2{font-family:"Dela Gothic One","BIZ UDPGothic",sans-serif;font-weight:400}
+.btn.pri{background:var(--p-g);color:#fff}
+.btn.navy{background:var(--ai);color:#fff}
+.btn.danger{background:#fff;color:var(--sabi);border-color:var(--sabi)}
+.btn.undo1{background:var(--p-y);color:#000}
+.btn.bigbtn{font-size:18px;padding:10px 24px;align-self:center;margin:6px 12px}
+.btn small{display:block;font-weight:400;font-size:11px;line-height:1.2}
+.btn:disabled{background:var(--kinari2);color:#6f664f;border:2px dashed #a89c80}
+.btn.danger:disabled{background:var(--kinari2);color:#8d8371}
+/* ヘッダー: 1段目=大会名・タブ・投影開始 / 2段目=バックアップ類・リハーサル切替・保存状態 */
+header.top{display:block;border-bottom:0}
+.top1{display:flex;align-items:stretch;background:var(--ai);color:var(--shiro)}
+.top1 h1{margin:0;font-size:18px;padding:10px 16px;white-space:nowrap}
+.top2{display:flex;align-items:center;gap:0;background:var(--sea);color:var(--kinari2);border-bottom:3px solid #c9bd9d;min-height:32px;padding:0 8px}
+.top2 .hb{border-left:0;border-right:1px solid #2c4468;padding:6px 12px}
+.top2 .meta{padding:0 12px}.top2 .meta.bad{color:#ffd37a;font-weight:700}
+.tabs button{white-space:nowrap}
+.tabs button small{display:block;font-size:10px;font-weight:400;opacity:.9}
+.tabs button:disabled{opacity:1;color:#7e92b3;border:2px dashed #46628c;border-top:0;border-bottom:0;cursor:not-allowed}
+.rehearsal-band{position:sticky;top:0;z-index:60;background:var(--p-y);color:#000;border-block:3px solid #000;text-align:center;font-weight:700;padding:6px}
+.banner{background:var(--ai);color:#fff}
+/* 早押しストリップ */
+.pb small{display:block;font-size:clamp(11px,1.1vw,15px);font-weight:400;margin-top:2px}
+.pb:disabled{border:2px dashed #a89c80}
+.tag.sel{background:var(--p-y);color:#000;font-weight:700}
+.tag.rest{background:#8a8a82;color:#fff}
+.tag.win{background:var(--p-g)}.tag.out{background:var(--sabi)}
+.who.win{border:3px solid var(--p-g)}
+.who.out{border:3px dashed var(--sabi)}
+.side .undo{background:var(--p-y);color:#000;font-size:24px;min-height:140px;line-height:1.3}
+.side .undo:disabled{background:var(--kinari2);color:#6f664f}
+.side .undo small{font-size:14px;font-weight:700;margin-top:8px;color:#222}
+.side .thru{min-height:0;height:46px}
+.timerbar{position:sticky;top:0;z-index:40}
+.stickybar{position:sticky;top:0;z-index:30;background:var(--shiro);padding:6px 0}
+.priv{background:#efe7d3}
+.btn.course{min-width:260px;font-size:22px;line-height:1.3}
+.btn.course small{font-size:20px;font-weight:700;margin-top:4px}

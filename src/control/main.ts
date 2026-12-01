@@ -1,4 +1,7 @@
 import './style.css';
+import '../display/fonts/biz-udpgothic-700.css';
+import '../display/fonts/big-shoulders-900.css';
+import '../display/fonts/dela-gothic-one.css';
 import { canAnswer, canFinalize, rank1R, remainingMs, replayTimer } from '../engine';
 import { CHANNEL_NAME, type ChannelMessage, type DisplayCue } from '../shared/protocol';
 import { buildCues, buildRoundCues } from '../shared/cues';
@@ -108,20 +111,23 @@ async function startProjection() {
 function render() {
   const fin = r1Finalized(data);
   const ready = stageReady(data);
-  const tabBtn = (t: Tab, label: string, dis = false) =>
-    `<button data-act="tab" data-tab="${t}" aria-selected="${data.ui.tab === t}" ${dis ? 'disabled' : ''}>${label}</button>`;
+  const tabBtn = (t: Tab, label: string, dis = false, cond = '') =>
+    `<button data-act="tab" data-tab="${t}" aria-selected="${data.ui.tab === t}" ${dis ? 'disabled' : ''}>${label}${dis && cond ? `<small>${cond}</small>` : ''}</button>`;
   app.innerHTML = `
-  <header class="top"><h1>宏大杯 操作画面</h1>
-    <nav class="tabs">${tabBtn('players', '参加者')}${tabBtn('r1', '1R 点数入力')}${tabBtn('r2', '2R 早押し', !fin)}${tabBtn('r3', '3R', !ready.r3)}${tabBtn('exr', 'ExR', !ready.exr)}${tabBtn('sf', 'SF', !ready.sf)}${tabBtn('f', 'F', !ready.f)}</nav>
-    <div class="sp"></div><button class="btn pri" data-act="project" title="外部ディスプレイに表示画面を全画面で開きます">投影開始</button><span class="meta" id="projmsg"></span><div class="hbtns">
+  ${rehearsal ? '<div class="rehearsal-band">リハーサルモード — ここで入力した内容は本番データとは別に保存され、本番には影響しません</div>' : ''}
+  <header class="top">
+    <div class="top1"><h1>宏大杯 操作画面</h1>
+      <nav class="tabs">${tabBtn('players', '参加者')}${tabBtn('r1', '1R 点数入力')}${tabBtn('r2', '2R 早押し', !fin, '1R確定後')}${tabBtn('r3', '3R', !ready.r3, '2R全組確定後')}${tabBtn('exr', 'ExR', !ready.exr, '3R確定後')}${tabBtn('sf', 'SF', !ready.sf, 'ExR確定後')}${tabBtn('f', 'F', !ready.f, 'SF確定後')}</nav>
+      <div class="sp"></div><span class="meta" id="projmsg"></span><button class="btn navy bigbtn" data-act="project" title="外部ディスプレイに表示画面を全画面で開きます">投影開始</button></div>
+    <div class="top2">
       <button class="hb" data-act="bk-export" title="参加者と全操作を1つのファイルに保存">バックアップ書き出し</button>
       <label class="hb">バックアップ読み込み<input type="file" id="bkfile" accept=".json,application/json" hidden></label>
       <button class="hb" data-act="snap-open">自動バックアップ</button>
       <button class="hb" data-act="log-csv">記録CSV</button>
+      <span class="sp"></span>
+      <span class="meta ${backupMsg ? 'bad' : ''}">${backupMsg ? esc(backupMsg) : '自動保存中（この画面を閉じても復元されます）'}</span>
       <button class="hb faint" data-act="mode-toggle" title="通しリハーサル用の切替">${rehearsal ? 'リハーサル終了' : 'リハーサル用'}</button>
-    </div>
-    <div class="meta">${backupMsg ? esc(backupMsg) : '自動保存中（この画面を閉じても復元されます）'}</div></header>
-  ${rehearsal ? '<div class="rehearsal-band">リハーサルモード — ここで入力した内容は本番データとは別に保存され、本番には影響しません</div>' : ''}
+    </div></header>
   ${dialogSnaps()}
   ${rehearsalBar()}
   <main>${data.ui.tab === 'players' ? viewPlayers() : data.ui.tab === 'r1' ? viewR1() : data.ui.tab === 'r2' ? viewR2() : stageView(data, data.ui.tab, rehearsal)}</main>`;
@@ -147,8 +153,8 @@ function viewPlayers(): string {
     <td class="num">${p.entryNo}</td>
     <td><input type="text" data-chg="pl" data-id="${p.id}" data-f="displayName" value="${esc(p.displayName)}"></td>
     <td><input type="text" data-chg="pl" data-id="${p.id}" data-f="affiliation" value="${esc(p.affiliation)}" style="width:7em"></td>
-    <td><input type="text" data-chg="pl" data-id="${p.id}" data-f="realName" value="${esc(p.realName)}"></td>
-    <td>${esc(p.kana)}</td><td>${esc(p.contact)}</td>
+    <td class="priv"><input type="text" data-chg="pl" data-id="${p.id}" data-f="realName" value="${esc(p.realName)}"></td>
+    <td class="priv">${esc(p.kana)}</td><td class="priv">${esc(p.contact)}</td>
     <td><label><input type="checkbox" data-chg="absent" data-id="${p.id}" ${p.absent ? 'checked' : ''} ${fin ? 'disabled' : ''}> 欠席</label></td>
     <td><button class="btn" data-act="del" data-id="${p.id}" ${fin ? 'disabled' : ''}>削除</button></td></tr>`).join('');
   return `
@@ -165,15 +171,15 @@ function viewPlayers(): string {
       <input type="text" name="realName" placeholder="本名（運営のみ）">
       <input type="text" name="kana" placeholder="ふりがな（運営のみ）">
       <input type="text" name="contact" placeholder="連絡先（運営のみ）">
-      <button class="btn pri" ${fin ? 'disabled' : ''}>手動で追加</button>
+      <button class="btn navy" ${fin ? 'disabled' : ''}>手動で追加</button>
     </form>
     ${fin ? '<div class="warn-box">1R確定後は参加者の追加・削除・欠席変更はできません。</div>' : ''}
   </div>
   <div class="panel"><h2>参加者一覧（${data.players.length}人 / 欠席${data.players.filter((p) => p.absent).length}人）</h2>
     <p class="note">本名・ふりがな・連絡先は操作画面だけに表示されます。表示画面には送られません。</p>
-    <div class="scroll"><table><thead><tr><th>受付</th><th>表示名</th><th>所属</th><th>本名</th><th>ふりがな</th><th>連絡先</th><th></th><th></th></tr></thead>
+    <div class="scroll"><table><thead><tr><th>受付</th><th>表示名</th><th>所属</th><th class="priv">本名（操作画面だけ）</th><th class="priv">ふりがな</th><th class="priv">連絡先</th><th></th><th></th></tr></thead>
     <tbody>${rows || '<tr><td colspan="8">まだ参加者がいません。CSVを読み込むか、手動で追加してください。</td></tr>'}</tbody></table></div>
-    <div class="row" style="margin-top:10px"><button class="btn warn" data-act="reset-all">全データを消去</button></div>
+    <div class="row" style="margin-top:10px"><button class="btn danger" data-act="reset-all">全データを消去</button></div>
   </div>`;
 }
 
@@ -193,10 +199,10 @@ function viewR1(): string {
   }).join('');
   return `
   <div class="panel"><h2>1R 100問ペーパー 点数入力</h2>
-    <div class="row">
-      <button class="btn warn" data-act="r1-undo" ${data.r1Events.length && !fin ? '' : 'disabled'}>1手戻す</button>
+    <div class="row stickybar">
+      <button class="btn undo1" data-act="r1-undo" ${data.r1Events.length && !fin ? '' : 'disabled'}>1手戻す${data.r1Events.length && !fin ? '' : '<small>戻す操作がありません</small>'}</button>
       ${fin
-        ? `<span class="banner" style="margin:0">1R 確定済み</span><button class="btn" data-act="r1-unfinalize" ${data.groups ? 'disabled title="組分け後は取り消せません"' : ''}>確定を取り消す</button>`
+        ? `<span class="banner" style="margin:0">1R 確定済み</span><button class="btn danger" data-act="r1-unfinalize" ${data.groups ? 'disabled title="組分け後は取り消せません"' : ''}>確定を取り消す</button>`
         : `<button class="btn pri" data-act="r1-finalize" ${canFinalize(s) && act.length ? '' : 'disabled'}>1Rを確定する</button><span>${missing ? `未入力 ${missing}人` : '全員入力済み'}</span>`}
     </div>
     ${rk.boundaryTies.length && !fin ? `<div class="warn-box">プレート境界（${rk.boundaryTies.map((x) => `${x}位/${x + 1}位`).join('、')}）で同点です。現在は受付番号の小さい順で順位を決めています。主催者の指示と違う場合は確定前に確認してください。</div>` : ''}
@@ -230,7 +236,7 @@ function viewR2(): string {
     <button class="btn" data-act="swap" ${lockSwap ? 'disabled title="この組は開始済みのため入れ替え不可"' : ''}>入れ替える</button>
     <span class="note">開始済みの組は入れ替えできません</span></div>
     <div class="row" style="margin-top:8px"><span>プレイ順（問題番号はこの順に続きます）:</span>${playOrder(data).map((g, i, o) => `<span class="ord">${i + 1}. 第${g + 1}組 <button class="btn" data-act="ord" data-g="${g}" data-d="-1" ${i === 0 || data.r2Events.some((e) => e.length) ? 'disabled' : ''}>↑</button><button class="btn" data-act="ord" data-g="${g}" data-d="1" ${i === o.length - 1 || data.r2Events.some((e) => e.length) ? 'disabled' : ''}>↓</button></span>`).join('')}</div>
-    <div class="row" style="margin-top:8px"><button class="btn warn" data-act="regroup" ${data.r2Events.some((e) => e.length) ? 'disabled title="開始済みの組があるためやり直せません"' : ''}>組分けをやり直す</button></div>
+    <div class="row" style="margin-top:8px"><button class="btn danger" data-act="regroup" ${data.r2Events.some((e) => e.length) ? 'disabled title="開始済みの組があるためやり直せません"' : ''}>組分けをやり直す</button></div>
   </details>`;
 }
 
