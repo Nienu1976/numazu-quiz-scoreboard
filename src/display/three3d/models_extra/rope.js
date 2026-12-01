@@ -52,12 +52,16 @@
     const group = new THREE.Group();
     group.name = 'Rope';
 
-    const ropeTex = makeRopeNormalAndColor(quality);
+    const fabricSet = P.getPhotoSet('fabric', quality, 6, 1);
     const ropeMat = new THREE.MeshStandardMaterial({
-      map: ropeTex,
+      map: fabricSet.map,
+      normalMap: fabricSet.normalMap,
+      normalScale: new THREE.Vector2(1.1, 1.1),
+      roughnessMap: fabricSet.roughnessMap,
+      color: new THREE.Color(0xd8c49a),
       roughness: 0.92,
       metalness: 0.0,
-      envMap: P.getHarborEnvMap(),
+      envMap: P.getHarborEnvMap(quality),
       envMapIntensity: 0.25
     });
     const frayMat = new THREE.MeshStandardMaterial({ color: 0xe3d2aa, roughness: 0.95 });

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>3D造形プレビュー v1 / v2(高画質・軽量) 比較（沼津港クイズスコアボード）</title>
+<title>3D造形プレビュー v2 / v3(実写・本物の形) 比較（沼津港クイズスコアボード）</title>
 <link rel="stylesheet" href="./assets_3d/fonts/dela-gothic-one.css">
 <link rel="stylesheet" href="./assets_3d/fonts/big-shoulders-700.css">
 <link rel="stylesheet" href="./assets_3d/fonts/big-shoulders-900.css">
@@ -94,7 +94,7 @@ button.q-active {
   border: 2px solid var(--kinari2);
   padding: 8px 12px;
   pointer-events: none;
-  max-width: 420px;
+  max-width: 440px;
 }
 .hud-info h2 {
   margin: 0 0 4px 0;
@@ -162,13 +162,13 @@ button.q-active {
 <body>
 
 <header>
-  <h1>3D造形プレビュー</h1>
+  <h1>3D造形プレビュー (v3 実写PBR)</h1>
   <div class="tabs" id="tabs"></div>
   <div class="q-switch" id="qSwitch">
-    <button data-q="compare" class="q-active" type="button">3種比較 (v1 / 高画質 / 軽量)</button>
-    <button data-q="high" type="button">v2 高画質</button>
-    <button data-q="low" type="button">v2 軽量</button>
-    <button data-q="v1" type="button">前回 v1</button>
+    <button data-q="compare" class="q-active" type="button">3種比較 (v2 / v3高画質 / v3軽量)</button>
+    <button data-q="high" type="button">v3 高画質 (1K)</button>
+    <button data-q="low" type="button">v3 軽量 (512)</button>
+    <button data-q="v2" type="button">前回 v2</button>
   </div>
   <button id="resetCamBtn" type="button">正面に戻す</button>
 </header>
@@ -177,12 +177,12 @@ button.q-active {
   <canvas id="glCanvas"></canvas>
   <div class="hud-info" id="hudInfo">
     <h2 id="infoTitle">全モデル一覧</h2>
-    <p id="infoDesc">ドラッグで回転 / ホイールでズーム / タブ選択で v1・v2高画質・v2軽量 を並べて比較</p>
+    <p id="infoDesc">ドラッグで回転 / ホイールでズーム / タブ選択で v2・v3高画質(1K)・v3軽量(512px) を並べて比較</p>
   </div>
   <div class="compare-labels" id="compareLabels">
-    <span>前回 (v1)</span>
-    <span>今回 (v2 高画質)</span>
-    <span>今回 (v2 軽量)</span>
+    <span>前回 (v2 プロシージャル)</span>
+    <span>今回 (v3 高画質 1K実写)</span>
+    <span>今回 (v3 軽量 512px実写)</span>
   </div>
   <div class="hud-stats" id="hudStats">FPS: -- / TRIS: - / CALLS: -</div>
 </div>
@@ -190,20 +190,23 @@ button.q-active {
 <div class="controls-bar" id="controlsBar"></div>
 
 <script src="./assets_3d/three.min.js"></script>
-<!-- 前回 v1 スナップショット (HarborModelsExtraV1) -->
-<script src="./assets_3d/v1_models/tairyo_flag.js"></script>
-<script src="./assets_3d/v1_models/lighthouse_beam.js"></script>
-<script src="./assets_3d/v1_models/fishing_boat.js"></script>
-<script src="./assets_3d/v1_models/quay_and_sea.js"></script>
-<script src="./assets_3d/v1_models/title_sign.js"></script>
-<script src="./assets_3d/v1_models/pier_and_bollards.js"></script>
-<script src="./assets_3d/v1_models/rotating_lighthouse.js"></script>
-<script src="./assets_3d/v1_models/tide_gauge.js"></script>
-<script src="./assets_3d/v1_models/fishbox_rack_envelopes.js"></script>
-<script src="./assets_3d/v1_models/harbor_clock_tower.js"></script>
-<script src="./assets_3d/v1_models/rope.js"></script>
+<!-- 前回 v2 スナップショット (HarborModelsExtraV2) -->
+<script src="./assets_3d/v2_models/pbr_common.js"></script>
+<script src="./assets_3d/v2_models/tairyo_flag.js"></script>
+<script src="./assets_3d/v2_models/lighthouse_beam.js"></script>
+<script src="./assets_3d/v2_models/fishing_boat.js"></script>
+<script src="./assets_3d/v2_models/quay_and_sea.js"></script>
+<script src="./assets_3d/v2_models/title_sign.js"></script>
+<script src="./assets_3d/v2_models/pier_and_bollards.js"></script>
+<script src="./assets_3d/v2_models/rotating_lighthouse.js"></script>
+<script src="./assets_3d/v2_models/tide_gauge.js"></script>
+<script src="./assets_3d/v2_models/fishbox_rack_envelopes.js"></script>
+<script src="./assets_3d/v2_models/harbor_clock_tower.js"></script>
+<script src="./assets_3d/v2_models/rope.js"></script>
 
-<!-- 今回 v2 リアル路線 (HarborPBR + HarborModelsExtra) -->
+<!-- 今回 v3 CC0実写PBRテクスチャパック & モデル (HarborPBR + HarborModelsExtra) -->
+<script src="../../../src/display/three3d/models_extra/photo_textures_512.js"></script>
+<script src="./assets_3d/photo_textures_1k.js"></script>
 <script src="../../../src/display/three3d/models_extra/pbr_common.js"></script>
 <script src="../../../src/display/three3d/models_extra/tairyo_flag.js"></script>
 <script src="../../../src/display/three3d/models_extra/lighthouse_beam.js"></script>
@@ -221,8 +224,8 @@ button.q-active {
 (function () {
   'use strict';
 
-  const V1 = window.HarborModelsExtraV1;
-  const V2 = window.HarborModelsExtra;
+  const V2 = window.HarborModelsExtraV2;
+  const V3 = window.HarborModelsExtra;
   const PBR = window.HarborPBR;
   const canvas = document.getElementById('glCanvas');
   const tabsEl = document.getElementById('tabs');
@@ -243,7 +246,7 @@ button.q-active {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0b1c36);
-  scene.environment = PBR.getHarborEnvMap();
+  scene.environment = PBR.getHarborEnvMap('high');
 
   const camera = new THREE.PerspectiveCamera(30, 16 / 9, 0.1, 140);
 
@@ -251,7 +254,6 @@ button.q-active {
   const hemiLight = new THREE.HemisphereLight(0x284d85, 0x091322, 0.95);
   scene.add(hemiLight);
 
-  // 主光源：正面上方の作業灯（やや冷たい白）
   const keyLight = new THREE.DirectionalLight(0xf2f7ff, 1.55);
   keyLight.position.set(3.5, 9.5, 13.0);
   keyLight.castShadow = true;
@@ -259,12 +261,10 @@ button.q-active {
   keyLight.shadow.bias = -0.0005;
   scene.add(keyLight);
 
-  // 左奥からの橙の残光（マジックアワー リムライト）
   const rimLight = new THREE.DirectionalLight(0xe87b35, 1.05);
   rimLight.position.set(-10.0, 3.2, -7.5);
   scene.add(rimLight);
 
-  // 正面補助（文字面が暗くならないように）
   const fillLight = new THREE.DirectionalLight(0xdce8ff, 0.45);
   fillLight.position.set(-2.0, 2.0, 11.0);
   scene.add(fillLight);
@@ -276,13 +276,13 @@ button.q-active {
     {
       id: 'all',
       label: '全モデル一覧',
-      desc: '11種類の3D造形を正面から並べて確認できます（上部の画質切替で v2高画質 / v2軽量 / v1 を切替可能）',
+      desc: '11種類の3D造形を正面から並べて確認できます（上部の画質切替で v3高画質1K / v3軽量512 / v2 を切替可能）',
       cam: { pos: [0, 2.2, 26], target: [0, 0.5, 0] }
     },
     {
       id: 'flag',
       label: '1. 大漁旗',
-      desc: '綿布PBR・染めのにじみ・竹竿・真鍮擬宝珠（highは頂点アニメ、lowは静止）',
+      desc: 'Poly Haven 綿布実写PBR・竹竿・真鍮擬宝珠',
       cam: { pos: [0, 0.2, 8.2], target: [0, 0, 0] },
       compareDist: 16.5,
       compareSpread: 4.5,
@@ -291,7 +291,7 @@ button.q-active {
     {
       id: 'lighthouse',
       label: '2. 灯台と光の帯',
-      desc: '潮風塗装の白塔＋褪色赤帯＋ガラス灯室＋大気光芒',
+      desc: '実写塗装剥げ・コンクリート・ガラス灯室・大気光芒',
       cam: { pos: [1.8, 2.1, 11.5], target: [1.8, 2.0, 0] },
       compareDist: 20.0,
       compareSpread: 5.5,
@@ -300,16 +300,16 @@ button.q-active {
     {
       id: 'boat',
       label: '3. 漁船',
-      desc: '滑らかなベベル船体＋タイヤフェンダー＋木甲板＋操舵室ガラス',
-      cam: { pos: [0, 1.6, 8.8], target: [0, 1.3, 0] },
+      desc: '断面ロフト曲面船体・船首反り・前傾操舵室窓枠・マストワイヤー・浮き球・タイヤフェンダー',
+      cam: { pos: [0, 1.8, 8.8], target: [0, 1.3, 0] },
       compareDist: 17.5,
-      compareSpread: 4.8,
+      compareSpread: 5.0,
       build: function (api, q, extra) { return api.createFishingBoat(Object.assign({ name: '沼東丸', quality: q }, extra || {})); }
     },
     {
       id: 'quay',
       label: '4. 岸壁と海面',
-      desc: '濡れコンクリート・藻フジツボ帯・錆ボラード・駿河湾PBR海面（variant: low切替可）',
+      desc: '実写コンクリート岸壁・錆ボラード・駿河湾PBR海面',
       cam: { pos: [0, 3.6, 17.5], target: [0, 0.2, 0] },
       compareDist: 22.0,
       compareSpread: 6.2,
@@ -318,7 +318,7 @@ button.q-active {
     {
       id: 'sign',
       label: '5. 大会名の看板',
-      desc: 'ホーロー看板・四隅ボルト・縁の欠け錆・平坦で明るい文字面（「宏大杯」）',
+      desc: 'ホーロー板・実写錆鉄骨フレーム・平坦で明るい文字面（「宏大杯」）',
       cam: { pos: [0, 0.1, 7.6], target: [0, 0, 0] },
       compareDist: 17.5,
       compareSpread: 4.8,
@@ -327,7 +327,7 @@ button.q-active {
     {
       id: 'pier',
       label: '6. 桟橋と係船杭',
-      desc: '濡れた木板隙間＋錆係船杭＋ロープ擦れ金属光沢（layout: side-by-side切替可）',
+      desc: '実写木板桟橋＋錆係船杭＋ロープ擦れ金属光沢',
       cam: { pos: [0, 4.0, 14.5], target: [0, 0.2, 0] },
       compareDist: 24.0,
       compareSpread: 6.8,
@@ -336,7 +336,7 @@ button.q-active {
     {
       id: 'rotator',
       label: '7. 回転灯台',
-      desc: '灯台PBR＋白ペンキ木板看板＋spinTo(index, sec) 指定先停止',
+      desc: '実写PBR灯台＋木板白ペンキ看板＋spinTo指定先停止',
       cam: { pos: [0, 2.1, 9.0], target: [0, 1.8, 0] },
       compareDist: 17.5,
       compareSpread: 4.6,
@@ -345,7 +345,7 @@ button.q-active {
     {
       id: 'tide',
       label: '8. 潮位標',
-      desc: '白赤目盛り板・下部の濡れと藻・variant: slim薄型対応',
+      desc: '白赤目盛り板・実写錆鉄骨・variant: slim薄型対応',
       cam: { pos: [0, 1.6, 7.0], target: [0, 1.6, 0] },
       compareDist: 12.5,
       compareSpread: 3.0,
@@ -354,7 +354,7 @@ button.q-active {
     {
       id: 'fishbox',
       label: '9. 魚箱の棚と封筒',
-      desc: '杉の木箱棚＋生成り和紙封筒＋setSelected選択強調',
+      desc: '実写木板の魚箱棚＋和紙風封筒＋setSelected選択強調',
       cam: { pos: [0, 1.8, 12.0], target: [0, 1.7, 0] },
       compareDist: 24.0,
       compareSpread: 6.8,
@@ -363,16 +363,16 @@ button.q-active {
     {
       id: 'clock',
       label: '10. 港の時計塔',
-      desc: '錆びた鉄骨＋正円白文字盤＋ガラス覆い信号灯',
-      cam: { pos: [0, 2.6, 9.8], target: [0, 2.5, 0] },
-      compareDist: 18.0,
-      compareSpread: 4.2,
+      desc: '実写モルタル壁・ピラスター柱・アーチ窓枠・バルコニー手すり・真鍮ベゼル時計盤・深い軒の屋根',
+      cam: { pos: [0, 2.8, 10.4], target: [0, 2.7, 0] },
+      compareDist: 19.0,
+      compareSpread: 4.4,
       build: function (api, q, extra) { return api.createHarborClockTower(Object.assign({ quality: q }, extra || {})); }
     },
     {
       id: 'rope',
       label: '11. ロープ',
-      desc: '3本撚り立体ロープ（high）・ほつれ房・錆びたシャックル金具',
+      desc: '3本撚り立体ロープ＋実写麻繊維テクスチャ＋ほつれ房＋錆シャックル',
       cam: { pos: [0, 0, 6.2], target: [0, -0.1, 0] },
       compareDist: 13.5,
       compareSpread: 3.8,
@@ -385,8 +385,8 @@ button.q-active {
   let orbitPitch = 0;
   let orbitDist = 26;
   let activeMode = 'all';
-  let qualityMode = 'compare'; // 'compare' | 'high' | 'low' | 'v1'
-  let activeList = []; // { inst, id }
+  let qualityMode = 'compare'; // 'compare' | 'high' | 'low' | 'v2'
+  let activeList = [];
 
   function applyCamera() {
     const offset = new THREE.Vector3(
@@ -429,12 +429,12 @@ button.q-active {
     clearStage();
     resetCameraToDef(def);
 
-    // 影の有効・無効は high 時のみ
     renderer.shadowMap.enabled = qualityMode !== 'low';
+    scene.environment = PBR.getHarborEnvMap(qualityMode === 'low' ? 'low' : 'high');
     compareLabels.style.display = (activeMode !== 'all' && qualityMode === 'compare') ? 'flex' : 'none';
 
     if (activeMode === 'all') {
-      const api = qualityMode === 'v1' ? V1 : V2;
+      const api = qualityMode === 'v2' ? V2 : V3;
       const q = qualityMode === 'low' ? 'low' : 'high';
       const items = MODELS.slice(1);
       const cols = 4;
@@ -460,9 +460,9 @@ button.q-active {
     } else if (qualityMode === 'compare') {
       const spread = def.compareSpread || 4.8;
       const specs = [
-        { api: V1, q: 'high', x: -spread },
-        { api: V2, q: 'high', x: 0 },
-        { api: V2, q: 'low', x: spread }
+        { api: V2, q: 'high', x: -spread },
+        { api: V3, q: 'high', x: 0 },
+        { api: V3, q: 'low', x: spread }
       ];
       specs.forEach(function (sp) {
         const m = def.build(sp.api, sp.q);
@@ -473,7 +473,7 @@ button.q-active {
       });
       renderControls(def.id);
     } else {
-      const api = qualityMode === 'v1' ? V1 : V2;
+      const api = qualityMode === 'v2' ? V2 : V3;
       const q = qualityMode === 'low' ? 'low' : 'high';
       const inst = def.build(api, q, def.id === 'quay' ? { width: 16, depth: 8, bollardCount: 4 } : {});
       stageGroup.add(inst);
@@ -497,7 +497,7 @@ button.q-active {
   function renderControls(id) {
     controlsEl.innerHTML = '';
     if (id === 'all') {
-      controlsEl.innerHTML = '<span>個別タブを選ぶと「前回(v1) / 今回(v2高画質) / 今回(v2軽量)」の3種同時比較とギミック確認ができます。</span>';
+      controlsEl.innerHTML = '<span>個別タブを選ぶと「前回(v2) / 今回(v3高画質1K) / 今回(v3軽量512px)」の3種同時比較とギミック確認ができます。</span>';
       return;
     }
     const targets = activeList.map(function (a) { return a.inst; });
@@ -514,7 +514,7 @@ button.q-active {
       btnFlag.textContent = 'マストに大漁旗を付ける';
       btnFlag.onclick = function () {
         targets.forEach(function (t, i) {
-          const api = (qualityMode === 'v1' || (qualityMode === 'compare' && i === 0)) ? V1 : V2;
+          const api = (qualityMode === 'v2' || (qualityMode === 'compare' && i === 0)) ? V2 : V3;
           const q = (qualityMode === 'low' || (qualityMode === 'compare' && i === 2)) ? 'low' : 'high';
           const mini = api.createTairyoFlag({ name: '優勝', subtitle: '', width: 1.6, height: 1.1, quality: q });
           mini.position.set(0.82, 0.35, 0);
@@ -528,7 +528,7 @@ button.q-active {
       b1.onclick = function () { selectQuality(qualityMode); };
       b2.onclick = function () {
         clearStage();
-        const m = V2.createQuayAndSea({ variant: 'low', quality: qualityMode === 'low' ? 'low' : 'high' });
+        const m = V3.createQuayAndSea({ variant: 'low', quality: qualityMode === 'low' ? 'low' : 'high' });
         stageGroup.add(m); activeList.push({ id: 'quay', inst: m });
       };
       controlsEl.appendChild(b1); controlsEl.appendChild(b2);
@@ -537,7 +537,7 @@ button.q-active {
       const bOcc = document.createElement('button'); bOcc.textContent = '係留状態サンプル点灯';
       bSide.onclick = function () {
         clearStage();
-        const m = V2.createPierAndBollards({ layout: 'side-by-side', quality: qualityMode === 'low' ? 'low' : 'high' });
+        const m = V3.createPierAndBollards({ layout: 'side-by-side', quality: qualityMode === 'low' ? 'low' : 'high' });
         stageGroup.add(m); activeList.push({ id: 'pier', inst: m });
       };
       bOcc.onclick = function () {
@@ -568,7 +568,7 @@ button.q-active {
       const bSlim = document.createElement('button'); bSlim.textContent = '薄型版 (variant: slim)';
       bSlim.onclick = function () {
         clearStage();
-        const m = V2.createTideGauge({ variant: 'slim', currentLevel: 5, quality: qualityMode === 'low' ? 'low' : 'high' });
+        const m = V3.createTideGauge({ variant: 'slim', currentLevel: 5, quality: qualityMode === 'low' ? 'low' : 'high' });
         stageGroup.add(m); activeList.push({ id: 'tide', inst: m });
       };
       controlsEl.appendChild(bSlim);
@@ -662,12 +662,7 @@ button.q-active {
 
   selectMode('all');
 
-  // FPS計測とアニメーションループ
-  let t = 0;
-  let frameCount = 0;
-  let fpsLast = performance.now();
-  let currentFps = 60;
-
+  let t = 0, frameCount = 0, fpsLast = performance.now(), currentFps = 60;
   function animate(now) {
     requestAnimationFrame(animate);
     t += 0.03;
