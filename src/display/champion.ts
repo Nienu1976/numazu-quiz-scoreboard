@@ -43,12 +43,12 @@ export function createChampion(o: {
     flag = taigyoBata(name); flag.position.set(0, 2.4, -1.8); flag.visible = false; root.add(flag);
     small = taigyoBata(name, 1.6, 0.9); small.visible = false; root.add(small);
     house = lighthouse(); house.position.set(-5.4, -2.0, -1.2); house.scale.setScalar(1.0); house.visible = false; root.add(house);
-    board = signboard('宏大杯 1st'); board.position.set(0, 5, 2.6); board.visible = false; root.add(board);
+    board = signboard('宏大杯'); board.position.set(0, 5, 2.6); board.visible = false; root.add(board);
     boat = fishingBoat(); boat.visible = false; root.add(boat);
     dock = quay(); dock.position.set(0, -3.6, 2.2); dock.visible = false; root.add(dock);
     band = document.createElement('div');
     band.style.cssText = 'position:absolute;left:0;right:0;bottom:0;height:6.5cqw;background:#f6f3ec;color:#141414;display:none;align-items:center;justify-content:center;font:400 3cqw "Dela Gothic One",sans-serif;border-top:.5cqw solid #c8102e;z-index:11';
-    band.textContent = `宏大杯 1st　優勝 ${name}`;
+    band.textContent = `宏大杯　優勝 ${name}`;
     white = document.createElement('div');
     white.style.cssText = 'position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:12';
     o.stage.append(band, white);
