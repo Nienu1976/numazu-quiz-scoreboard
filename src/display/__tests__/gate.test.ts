@@ -79,7 +79,7 @@ describe('CueGate（3R以降）', () => {
   });
   it('コース選択のルーレット演出は1回だけ', () => {
     const g = new CueGate();
-    const co: DisplayPayload = { v: 1, at: 0, stage: 'course', course: { capacity: 10, chosenCount: 0, total: 30, nextChooser: null, courses: [] } };
+    const co: DisplayPayload = { v: 1, at: 0, stage: 'course', course: { capacity: 10, chosenCount: 0, total: 30, current: null, done: false, overflow: null, courses: [] } };
     g.handle(co, undefined);
     expect(g.handle(co, [cue('ro1', 0, 'roulette', undefined as unknown as number)]).mode).toBe('play');
     expect(g.handle(co, [cue('ro1', 0, 'roulette', undefined as unknown as number)]).mode).toBe('ignore');

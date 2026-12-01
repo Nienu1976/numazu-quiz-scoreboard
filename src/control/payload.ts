@@ -68,10 +68,9 @@ export function buildPayload(d: AppData, now = Date.now()): DisplayPayload {
       const cs = courseState(d);
       if (cs) {
         const who = (id: string) => ({ displayName: byId.get(id)?.displayName ?? '' });
-        const next = cs.order.find((id) => !(id in cs.chosen));
         const course: DisplayCourse = {
           capacity: cs.capacity, chosenCount: Object.keys(cs.chosen).length, total: cs.order.length,
-          nextChooser: next && !courseDone(d) ? who(next) : null,
+          current: cs.current as DisplayCourse['current'], done: courseDone(d), overflow: cs.overflow as DisplayCourse['overflow'],
           courses: COURSES.map((id) => {
             const members = cs.order.filter((p) => cs.chosen[p] === id);
             return { id, name: COURSE_NAME[id], remaining: cs.capacity - members.length, members: members.map(who) };

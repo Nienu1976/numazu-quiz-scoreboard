@@ -33,7 +33,7 @@ export function parseBackup(text: string): { data: AppData; savedAt: string } {
 const csvCell = (v: unknown) => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const OP: Record<string, string> = {
   correct: '○', wrong: '×', through: 'スルー', setScore: '点数入力', finalize: '確定', abort: '打ち切り', sdStart: 'サドンデス開始',
-  selectEnvelope: '封筒選択', chooseCourse: 'コース選択', setTieOrder: '同点並べ替え',
+  selectEnvelope: '封筒選択', courseRoll: 'ルーレット', courseWish: 'コース希望', courseConfirm: 'コース確定', setTieOrder: '同点並べ替え',
 };
 
 export function eventsCsv(d: AppData): string {

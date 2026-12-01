@@ -159,3 +159,5 @@
 .rnd.c3d{background:transparent}
 .rnd.c3d .body{bottom:16cqw}
 .rnd.spinning .body{opacity:.08}
+
+.rnd .course.cur{outline:.5cqw solid var(--p-y,#f2c200);outline-offset:-.5cqw}

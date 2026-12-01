@@ -1,6 +1,6 @@
 // ラウンド間の受け渡し（rules_spec §11）。確定済みの結果から、次のラウンドのユニットを作る純関数群。
 import {
-  courseMembers, dispatchCourse, exr1Result, initExR1, rank1R, replayCourses, replayScore, sfGroups, undo,
+  courseMembers, courseDone as engineCourseDone, dispatchCourse, openCourses, exr1Result, initExR1, rank1R, replayCourses, replayScore, sfGroups, undo,
   type CourseInit, type CourseState, type Event, type RoundState, type ScoreRoundState,
 } from '../engine';
 import { r1State, calcUnits, type AppData, type EnvelopeDef, type Stage, type Unit } from './store';
@@ -51,7 +51,21 @@ export function courseDispatch(d: AppData, ev: Event): AppData {
 export const courseUndo = (d: AppData): AppData => (d.units.some((u) => u.kind.startsWith('3R')) ? d : { ...d, courseEvents: undo(d.courseEvents) });
 export function courseDone(d: AppData): boolean {
   const s = courseState(d);
-  return !!s && s.order.length > 0 && s.order.every((id) => id in s.chosen);
+  return !!s && engineCourseDone(s);
+}
+/**
+ * ルーレットを回す: 未確定コースからランダムに1つ決めて courseRoll として記録する。
+ * forced（A/Bで止める手動指定）も未確定コースのみ有効。乱数はここ（エンジン外）で1回だけ引く。
+ * 戻り値の cueIndex は表示側ルーレットの止まるコース番号（COURSES の添字）。受け付けない場合は null。
+ */
+export function courseRoll(d: AppData, rng: () => number = Math.random, forced?: string): { data: AppData; cueIndex: number } | null {
+  const s = courseState(d);
+  if (!s || s.current) return null;
+  const open = openCourses(s);
+  if (open.length < 2) return null;
+  const course = forced ?? open[Math.min(open.length - 1, Math.floor(rng() * open.length))];
+  const data = courseDispatch(d, { type: 'courseRoll', course });
+  return data === d ? null : { data, cueIndex: (COURSES as readonly string[]).indexOf(course) };
 }
 
 /** コース選択の結果から A/B/C の3ユニットを作る（席順 = 1R順位順） */

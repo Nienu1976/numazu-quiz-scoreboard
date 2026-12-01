@@ -25,9 +25,9 @@ describe('R-01 dispatch: 状態が変わるときだけ積む', () => {
     l = dispatchScore(si, l, { type: 'setScore', playerId: 'a', score: 5 });
     expect(dispatchScore(si, l, { type: 'setScore', playerId: 'a', score: 5 })).toBe(l);
   });
-  it('コース選択: 順番外は積まれない', () => {
+  it('コース選択: 無効な操作は積まれない', () => {
     const ci = { players: [{ playerId: 'a', r1Rank: 1 }, { playerId: 'b', r1Rank: 2 }], courses: ['A'] };
-    expect(dispatchCourse(ci, [], { type: 'chooseCourse', playerId: 'b', course: 'A' })).toEqual([]);
+    expect(dispatchCourse(ci, [], { type: 'courseConfirm' })).toEqual([]);
   });
 });
 

@@ -11,7 +11,9 @@ export type Event =
   | { type: 'through' }
   | { type: 'selectEnvelope'; envelopeId: string }
   | { type: 'setScore'; playerId: string; score: number }
-  | { type: 'chooseCourse'; playerId: string; course: string }
+  | { type: 'courseRoll'; course: string } // 3R: ルーレットで出たコース（乱数・手動指定はエンジン外で決めて記録）
+  | { type: 'courseWish'; playerId: string } // 3R: 出たコースの希望者トグル
+  | { type: 'courseConfirm' } // 3R: 希望者を確定
   | { type: 'setTieOrder'; playerIds: string[] } // 1R同点ブロックの手動並べ替え
   | { type: 'abort' } // 打ち切り / SFの判定確定
   | { type: 'timeUp' } // SF: タイムアップ（以降は押し込み分1回のみ）

@@ -1,12 +1,12 @@
 // 2R以降の各ラウンド画面（HTML文字列）と、その操作ハンドラ。main.ts の共通部分とは独立させてある。
 import {
-  canAnswer, canFinalize, dispatchScore, exr1Result, rank1R, remainingMs, replayTimer, selectorOf, undo,
+  canAnswer, canFinalize, dispatchScore, exr1Result, openCourses, rank1R, remainingMs, replayTimer, selectorOf, undo, unassigned,
   type RoundState,
 } from '../engine';
 import type { DisplayCue } from '../shared/protocol';
 import { newCueId } from '../shared/cues';
 import {
-  COURSES, COURSE_NAME, courseDispatch, courseDone, courseState, courseUndo, create3R, createExr2, createF, createSF,
+  COURSES, COURSE_NAME, courseDispatch, courseDone, courseRoll, courseState, courseUndo, create3R, createExr2, createF, createSF,
   exr1Advancers, exr1Init, exr1State, stageReady, uncreate,
 } from './flow';
 import {
@@ -205,21 +205,43 @@ function gate(d: AppData, stage: Stage): string | null {
 
 function courseView(d: AppData): string {
   const s = courseState(d)!;
-  const k = s.order.find((id) => !(id in s.chosen)) ?? null;
   const done = courseDone(d);
+  const open = openCourses(s);
+  const left = unassigned(s);
   const cols = COURSES.map((c) => {
     const mem = s.order.filter((id) => s.chosen[id] === c);
     const rem = s.capacity - mem.length;
-    return `<div class="panel"><h2>${COURSE_NAME[c]}</h2><p><b class="num" style="font-size:24px">${mem.length}/${s.capacity}</b> 残り${rem}枠</p>
+    const cls = s.current === c ? 'now' : s.closed.includes(c) ? 'closed' : '';
+    return `<div class="panel course-col ${cls}"><h2>${COURSE_NAME[c]}${s.current === c ? ' <span class="tag">いま希望受付中</span>' : s.closed.includes(c) ? ' <span class="tag">確定</span>' : ''}</h2><p><b class="num" style="font-size:24px">${mem.length}/${s.capacity}</b> ${rem >= 0 ? `残り${rem}枠` : `<b class="over">定員超過 ${-rem}人</b>`}</p>
       <ol>${mem.map((id) => `<li>${esc(label(d, id))}</li>`).join('')}</ol></div>`;
   }).join('');
+  const stopBtns = COURSES.map((c, i) => `<button class="btn" data-act="roulette" data-ci="${i}" ${!s.current && open.includes(c) && open.length > 1 ? '' : 'disabled'}>${c}で止める</button>`).join('');
+  let body: string;
+  if (done) body = '<div class="banner">全員のコースが決まりました</div>';
+  else if (!s.current) {
+    body = `<div class="state"><span>未確定コース: ${open.map((c) => c + 'コース').join('・')}（未割当 ${left.length}人）</span></div>
+      <div class="row"><button class="btn navy bigbtn" data-act="roulette-random">ルーレットを回す</button>
+      <span class="note">実物ルーレットを使う場合（手動指定・未確定コースのみ）:</span> ${stopBtns}</div>`;
+  } else {
+    const w = new Set(s.wishers);
+    const over = s.wishers.length > s.capacity;
+    const wish = left.map((id) => {
+      const rank = s.wishers.indexOf(id);
+      const cut = rank >= s.capacity; // 優先順位が定員の外 = 今回は入れない
+      return `<button class="btn wish ${w.has(id) ? 'on' : ''} ${cut ? 'cut' : ''}" data-act="course-wish" data-id="${esc(id)}" aria-pressed="${w.has(id)}">${esc(label(d, id))}<small>${w.has(id) ? (cut ? '定員外（次へ）' : '希望') : ''}</small></button>`;
+    }).join('');
+    const last = open.length - 1 === 1;
+    body = `<div class="state"><span>ルーレットの結果</span><b style="font-size:26px">${COURSE_NAME[s.current]}</b>
+      <span class="note">希望 ${s.wishers.length}人 / 定員 ${s.capacity}${over ? `（超過。優先順位の上位 ${s.capacity} 人が入り、残り ${s.wishers.length - s.capacity} 人は次へ）` : ''}${last ? '　※このコースを確定すると、残りのコースに未割当の全員が自動で入ります' : ''}</span></div>
+      <p class="note">このコースを希望する人を押してください（もう一度押すと取り消し）。並びは優先順位（2R抜け順→1R順位）です。</p>
+      <div class="wishgrid">${wish}</div>
+      <div class="row" style="margin-top:8px"><button class="btn pri bigbtn" data-act="course-confirm">${esc(COURSE_NAME[s.current])} を確定</button></div>`;
+  }
+  const warn = s.overflow ? `<div class="banner" style="background:var(--aka)">警告: ${COURSE_NAME[s.overflow]} は定員 ${s.capacity} 人を超えています（最後のコースは残り全員が入ります）。</div>` : '';
   return `<div class="panel"><h2>3R コース選択</h2>
-    <p class="note">選ぶ順: 2R抜け順 → 1R順位（${s.order.length}人）。1人ずつ、呼ばれた人が選んだコースを押します。</p>
-    ${done ? '<div class="banner">全員のコースが決まりました</div>'
-      : `<div class="state"><span>選択 ${Object.keys(s.chosen).length + 1}/${s.order.length}人目</span><b style="font-size:24px">${esc(label(d, k!))}</b><span class="note">${esc(nameOf(d, k!)?.affiliation)}</span></div>
-      <div class="row">${COURSES.map((c) => `<button class="btn navy course" data-act="course-pick" data-c="${c}" ${s.capacity - Object.values(s.chosen).filter((x) => x === c).length > 0 ? '' : 'disabled'}>${COURSE_NAME[c]}<br><small>残り${s.capacity - Object.values(s.chosen).filter((x) => x === c).length}枠</small></button>`).join('')}</div>`}
+    <p class="note">優先順位: 2R抜け順 → 1R順位（${s.order.length}人）。ルーレットで出たコースの希望者を選んで確定。定員超過なら優先順位の上位から入ります。</p>
+    ${warn}${body}
     <div class="row" style="margin-top:10px"><button class="btn undo1" data-act="course-undo" ${d.courseEvents.length ? '' : 'disabled'}>1手戻す</button>
-      <span class="note">ルーレット演出（止まるコースを指定）:</span> <button class="btn" data-act="roulette" data-ci="0">Aで止める</button><button class="btn" data-act="roulette" data-ci="1">Bで止める</button><button class="btn" data-act="roulette" data-ci="2">Cで止める</button>
       ${done ? '<button class="btn pri" data-act="make-3r">3Rを開始（A/B/Cを作成）</button>' : ''}</div></div>
     <div class="cols3">${cols}</div>`;
 }
@@ -311,13 +333,17 @@ export function stageAct(d: AppData, act: string, el: HTMLElement): StageResult 
       if (t === 'timeup') return { data: uDispatch(d, u!, { type: 'timeUp' }) };
       return { data: uTimer(d, u!, { type: t as 'start' | 'pause' | 'resume', at: now }) };
     }
-    case 'course-pick': {
+    case 'roulette-random':
+    case 'roulette': {
+      const r = courseRoll(d, Math.random, act === 'roulette' ? COURSES[Number(el.dataset.ci ?? 0)] : undefined);
+      return r ? { data: r.data, cues: [{ id: newCueId(), group: 0, kind: 'roulette', courseIndex: r.cueIndex }] } : undefined;
+    }
+    case 'course-wish': return { data: courseDispatch(d, { type: 'courseWish', playerId: el.dataset.id! }) };
+    case 'course-confirm': {
       const s = courseState(d);
-      const k = s?.order.find((id) => !(id in s.chosen));
-      return k ? { data: courseDispatch(d, { type: 'chooseCourse', playerId: k, course: el.dataset.c! }) } : undefined;
+      return s?.current ? { data: courseDispatch(d, { type: 'courseConfirm' }), snap: `${s.current}コース確定` } : undefined;
     }
     case 'course-undo': return { data: courseUndo(d) };
-    case 'roulette': return { data: d, cues: [{ id: newCueId(), group: 0, kind: 'roulette', courseIndex: Number(el.dataset.ci ?? 0) }] };
     case 'make-3r': return { data: create3R(d), snap: '3R開始（コース確定）' };
     case 'exr1-undo': return { data: { ...d, exr1Events: undo(d.exr1Events) } };
     case 'exr1-finalize': {

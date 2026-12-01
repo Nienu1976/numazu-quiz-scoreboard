@@ -56,7 +56,7 @@ describe('任意対象者のサドンデス', () => {
 import { blockerOf, moveUnit, uDispatch, uState } from '../store';
 import { buildPayload } from '../payload';
 import { autoRunKey } from '../rehearsal';
-import { courseDispatch, courseState, create3R } from '../flow';
+import { courseDispatch, courseRoll, courseState, create3R } from '../flow';
 
 describe('プレイ順・入力ロック・問題番号', () => {
   const to3R = () => {
@@ -104,5 +104,39 @@ describe('プレイ順・入力ロック・問題番号', () => {
     expect(JSON.stringify(j)).not.toMatch(/affiliation|リハ太郎|rehearsal\d+@/);
     d = { ...d, ui: { ...d.ui, tab: 'r1' } };
     expect(JSON.stringify(buildPayload(d))).not.toMatch(/affiliation/);
+  });
+});
+
+describe('3R コース選択（操作画面）', () => {
+  const toCourse = () => {
+    const rng = seeded(5);
+    let d: AppData = addPlayers(emptyData(), dummyPlayers(60, rng));
+    for (let i = 0; i < 80 && !(d.units.some((u) => u.kind.startsWith('3R')) || courseState(d)); i++) {
+      const n = autoAdvance(d, rng);
+      if (n === d) break;
+      d = n;
+    }
+    return d;
+  };
+  it('ルーレット: 未確定コースからランダム・結果はイベントに固定、手動指定は未確定のみ、undoで戻る', () => {
+    const d = toCourse();
+    const r = courseRoll(d, () => 0.5)!;
+    expect(r.cueIndex).toBe(1);
+    expect(courseState(r.data)!.current).toBe('B');
+    expect(courseRoll(r.data)).toBeNull(); // 受付中は再ルーレット不可
+    expect(courseState(r.data)!.current).toBe('B'); // 再描画しても変わらない
+    const p = buildPayload({ ...r.data, ui: { ...r.data.ui, tab: 'r3' } });
+    expect(p.course!.current).toBe('B');
+    expect(JSON.stringify(p)).not.toMatch(/affiliation|リハ太郎|rehearsal\d+@/);
+    const forced = courseRoll(d, Math.random, 'C')!;
+    expect(forced.cueIndex).toBe(2);
+    expect(courseState(forced.data)!.current).toBe('C');
+  });
+  it('確定したコースの手動指定は無効', () => {
+    let d = toCourse();
+    d = courseRoll(d, () => 0, 'A')!.data;
+    d = courseDispatch(d, { type: 'courseConfirm' });
+    expect(courseRoll(d, Math.random, 'A')).toBeNull();
+    expect(courseRoll(d, Math.random, 'B')).not.toBeNull();
   });
 });

@@ -1,10 +1,10 @@
 // リハーサル用: ダミー参加者・ランダム点数・早押しの自動進行。乱数は注入でき、テストでは固定できる。
-import { canAnswer, dispatchScore } from '../engine';
+import { canAnswer, dispatchScore, unassigned as unassignedOf } from '../engine';
 import type { ParsedPlayer } from './csv';
 import {
   calcUnits, makeGroups, r1Dispatch, r1Finalized, r1State, r2Key, uDispatch, uState, uTimer, type AppData,
 } from './store';
-import { COURSES, courseDispatch, courseDone, courseState, create3R, createExr2, createF, createSF, exr1Init, exr1State, stageReady } from './flow';
+import { courseDispatch, courseDone, courseRoll, courseState, create3R, createExr2, createF, createSF, exr1Init, exr1State, stageReady } from './flow';
 
 export type Rng = () => number;
 const AFF = ['沼津東高OB', '静岡大学', '三島北高', '富士宮クイズ会', '沼津市役所', '駿河湾研究会', '東海クイズ研', '港町サークル'];
@@ -87,11 +87,15 @@ export function autoAdvance(d: AppData, rng: Rng = Math.random): AppData {
   const ready = stageReady(d);
   if (ready.r3 && !d.units.some((u) => u.kind.startsWith('3R'))) {
     let cur = d;
-    for (let i = 0; i < 200 && !courseDone(cur); i++) {
+    for (let i = 0; i < 10 && !courseDone(cur); i++) {
+      const r = courseRoll(cur, rng);
+      if (r) cur = r.data;
       const cs = courseState(cur)!;
-      const k = cs.order.find((id) => !(id in cs.chosen))!;
-      const open = COURSES.filter((c) => Object.values(cs.chosen).filter((x) => x === c).length < cs.capacity);
-      cur = courseDispatch(cur, { type: 'chooseCourse', playerId: k, course: pick([...open], rng) });
+      if (cs.current) {
+        // 希望者は未割当者からランダム（約6割）。定員超過の優先順位処理もここで通る
+        unassignedOf(cs).forEach((id) => { if (rng() < 0.6) cur = courseDispatch(cur, { type: 'courseWish', playerId: id }); });
+        cur = courseDispatch(cur, { type: 'courseConfirm' });
+      }
     }
     return create3R({ ...cur, envelopes: cur.envelopes.length ? cur.envelopes : Array.from({ length: 30 }, (_, i) => ({ id: `e${i + 1}`, questionNo: i + 1, initial: `リハ${i + 1}` })) });
   }

@@ -136,3 +136,14 @@ header.top{display:block;border-bottom:0}
 .priv{background:#efe7d3}
 .btn.course{min-width:260px;font-size:22px;line-height:1.3}
 .btn.course small{font-size:20px;font-weight:700;margin-top:4px}
+
+/* 3R コース選択: 希望者トグル */
+.wishgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.btn.wish{min-height:52px;font-size:16px;line-height:1.2}
+.btn.wish.on{background:var(--ai);color:#fff;border-color:var(--ink)}
+.btn.wish.on.cut{background:var(--kinari2);color:var(--ink);border:2px dashed var(--sabi)}
+.btn.wish small{min-height:13px}
+.course-col.now{outline:4px solid var(--p-y)}
+.course-col.closed{background:#efe7d3}
+.course-col .tag{font-size:12px;background:var(--ai);color:#fff;padding:2px 6px;vertical-align:middle}
+.course-col .over{color:var(--aka)}

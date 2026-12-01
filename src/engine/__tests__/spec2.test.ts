@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { init, ok, ng, th, seat, replay } from './helpers';
 import { currentQuestionNo, questionBaseAfter, QUESTION_BASE_PAPER, createRound } from '../round';
 import { undo } from '../events';
-import { replayCourses, nextChooser } from '../courses';
+import { replayCourses, unassigned } from '../courses';
 import { init1R, replayScore, rank1R } from '../scoreRound';
 import { DEFAULT_CONFIG } from '../config';
 import type { Event } from '../types';
@@ -66,7 +66,7 @@ describe('3R コース選択順（A3）', () => {
     ];
     const s = replayCourses({ players, courses: ['A'] }, []);
     expect(s.order).toEqual(['b', 'a', 'd', 'c']);
-    expect(nextChooser(s)).toBe('b');
+    expect(unassigned(s)[0]).toBe('b');
   });
 });
 

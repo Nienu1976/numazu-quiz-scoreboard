@@ -35,7 +35,11 @@ export interface DisplayRound {
 /** 3R コース選択の状態 */
 export interface DisplayCourse {
   capacity: number; chosenCount: number; total: number;
-  nextChooser: { displayName: string } | null;
+  /** ルーレットで出て希望受付中のコース（無ければ null）。希望者名は確定まで出さない */
+  current: 'A' | 'B' | 'C' | null;
+  done: boolean;
+  /** 最後のコースの自動割当で定員を超えたコース（警告用） */
+  overflow: 'A' | 'B' | 'C' | null;
   courses: { id: 'A' | 'B' | 'C'; name: string; remaining: number; members: { displayName: string }[] }[];
 }
 export interface DisplayExr1 { finalized: boolean; advancers: { displayName: string }[] }
