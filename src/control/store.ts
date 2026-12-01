@@ -5,6 +5,7 @@ import {
   type Event, type RoundInit, type RoundState, type ScoreRoundState,
 } from '../engine';
 import type { ParsedPlayer } from './csv';
+import { getMode, storageKeyOf } from './mode';
 
 export interface Player {
   id: string; entryNo: number; displayName: string; affiliation: string;
@@ -44,14 +45,14 @@ export function normalizeData(raw: unknown): AppData | null {
   return { ...emptyData(), ...d, players };
 }
 
-export function loadData(storage: Pick<Storage, 'getItem'> = localStorage): AppData {
+export function loadData(storage: Pick<Storage, 'getItem'> = localStorage, key = storageKeyOf(getMode())): AppData {
   try {
-    const raw = storage.getItem(STORAGE_KEY);
+    const raw = storage.getItem(key);
     return (raw && normalizeData(JSON.parse(raw))) || emptyData();
   } catch { return emptyData(); }
 }
-export function saveData(d: AppData, storage: Pick<Storage, 'setItem'> = localStorage) {
-  try { storage.setItem(STORAGE_KEY, JSON.stringify(d)); } catch { /* 容量/無効時は黙って続行（画面は動く） */ }
+export function saveData(d: AppData, storage: Pick<Storage, 'setItem'> = localStorage, key = storageKeyOf(getMode())) {
+  try { storage.setItem(key, JSON.stringify(d)); } catch { /* 容量/無効時は黙って続行（画面は動く） */ }
 }
 
 // ---- 参加者 ----

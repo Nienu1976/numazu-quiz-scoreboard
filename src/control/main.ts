@@ -3,6 +3,9 @@ import { canAnswer, canFinalize, rank1R } from '../engine';
 import { CHANNEL_NAME, type ChannelMessage, type DisplayCue } from '../shared/protocol';
 import { buildCues } from '../shared/cues';
 import { decodeCsvBytes, parseCsv, rowsToPlayers } from './csv';
+import { importGformCsv } from '../shared/gformImport';
+import { getMode, setMode } from './mode';
+import { autoRun, autoStep, dummyPlayers, randomScores } from './rehearsal';
 import { buildPayload } from './payload';
 import {
   backupFileName, csvFileName, download, eventsCsv, exportBackup, listSnapshots, parseBackup, saveSnapshot, type Snapshot,
@@ -24,6 +27,8 @@ const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '
 function broadcast(cues?: DisplayCue[]) { ch.postMessage({ type: 'state', payload: buildPayload(data), ...(cues?.length ? { cues } : {}) } satisfies ChannelMessage); }
 ch.onmessage = (e: MessageEvent<ChannelMessage>) => { if (e.data.type === 'hello') broadcast(); };
 
+const rehearsal = getMode() === 'rehearsal';
+let gformMsg = '';
 let snapOpen = false;
 let snaps: Snapshot[] = [];
 let backupMsg = '';
@@ -106,10 +111,27 @@ function render() {
       <label class="hb">バックアップ読み込み<input type="file" id="bkfile" accept=".json,application/json" hidden></label>
       <button class="hb" data-act="snap-open">自動バックアップ</button>
       <button class="hb" data-act="log-csv">記録CSV</button>
+      <button class="hb faint" data-act="mode-toggle" title="通しリハーサル用の切替">${rehearsal ? 'リハーサル終了' : 'リハーサル用'}</button>
     </div>
     <div class="meta">${backupMsg ? esc(backupMsg) : '自動保存中（この画面を閉じても復元されます）'}</div></header>
+  ${rehearsal ? '<div class="rehearsal-band">リハーサルモード — ここで入力した内容は本番データとは別に保存され、本番には影響しません</div>' : ''}
   ${dialogSnaps()}
+  ${rehearsalBar()}
   <main>${data.ui.tab === 'players' ? viewPlayers() : data.ui.tab === 'r1' ? viewR1() : viewR2()}</main>`;
+}
+
+function rehearsalBar(): string {
+  if (!rehearsal) return '';
+  const t = data.ui.tab;
+  const gi = data.ui.group;
+  const s = t === 'r2' && data.groups ? r2State(data, gi) : null;
+  const btns = t === 'players'
+    ? `<button class="btn" data-act="rh-players" ${r1Finalized(data) ? 'disabled' : ''}>ダミー参加者60人を追加</button>`
+    : t === 'r1'
+      ? `<button class="btn" data-act="rh-scores" ${r1Finalized(data) ? 'disabled' : ''}>未入力の点数をランダム入力</button>`
+      : s ? `<button class="btn" data-act="rh-step" ${s.phase === 'done' || s.finalized ? 'disabled' : ''}>ランダムに1手進める</button>
+        <button class="btn" data-act="rh-run" ${s.phase === 'done' || s.finalized ? 'disabled' : ''}>組が終わるまで自動進行</button>` : '';
+  return `<div class="rehearsal-tools"><b>リハーサル用ツール</b> ${btns}</div>`;
 }
 
 function viewPlayers(): string {
@@ -125,9 +147,11 @@ function viewPlayers(): string {
   return `
   <div class="panel"><h2>参加者の追加</h2>
     <div class="row">
+      <label class="btn navy" title="エントリー用Googleフォームの回答CSV（キャンセル行・重複・定員を自動処理）">Googleフォームの回答CSVを読み込む<input type="file" id="gform" accept=".csv,text/csv,.txt" hidden ${fin ? 'disabled' : ''}></label>
       <label class="btn navy">CSVを読み込む<input type="file" id="csv" accept=".csv,text/csv,.txt" hidden ${fin ? 'disabled' : ''}></label>
       <span class="note">列: 氏名, 表示名, 所属, ふりがな, 連絡先（1行目が見出しでも無くても可。UTF-8/Shift_JIS）。読み込みは追加されます</span>
     </div>
+ ${gformMsg ? `<div class="warn-box">${gformMsg}</div>` : ''}
     <form id="addf" class="row" style="margin-top:10px">
       <input type="text" name="displayName" placeholder="表示名（必須）" required>
       <input type="text" name="affiliation" placeholder="所属" size="10">
@@ -264,6 +288,15 @@ app.addEventListener('click', (e) => {
       const n = Number((document.getElementById('gcount') as HTMLInputElement).value) || 1;
       return set(makeGroups(data, n), undefined, '2R組分け作成');
     }
+    case 'mode-toggle': {
+      const to = rehearsal ? 'live' : 'rehearsal';
+      if (!confirm(to === 'rehearsal' ? 'リハーサルモードに切り替えます。本番データには触れず、別の保存領域で練習できます。' : '本番モードに戻ります（リハーサルのデータは残ります）。')) return;
+      setMode(to); location.reload(); return;
+    }
+    case 'rh-players': return set(addPlayers(data, dummyPlayers(60)));
+    case 'rh-scores': return set(randomScores(data));
+    case 'rh-step': return setWithCues(autoStep(data, gi));
+    case 'rh-run': return set(autoRun(data, gi));
     case 'ord': return set(moveInOrder(data, Number(el.dataset.g), Number(el.dataset.d) as -1 | 1));
     case 'regroup': if (confirm('組分けをやり直します。よろしいですか？')) set(resetGroups(data)); return;
     case 'swap': {
@@ -309,6 +342,19 @@ function focusScore(i: number) {
 
 app.addEventListener('change', async (e) => {
   const el = e.target as HTMLInputElement;
+  if (el.id === 'gform' && el.files?.[0]) {
+    try {
+      const r = importGformCsv(decodeCsvBytes(await el.files[0].arrayBuffer()), { capacity: 60 });
+      const before = data.players.length;
+      const next = addPlayers(data, r.players);
+      gformMsg = `<b>${next.players.length - before}人を追加</b>（取消 ${r.cancelledCount}件 / キャンセル待ち ${r.waitlist.length}人）`
+        + (r.waitlist.length ? `<br>キャンセル待ち: ${r.waitlist.map((w) => esc(w.displayName)).join('、')}` : '')
+        + (r.warnings.length ? `<ul>${r.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : '');
+      set(next);
+    } catch (err) { alert(`読み込めませんでした: ${(err as Error).message}`); }
+    el.value = '';
+    return;
+  }
   if (el.id === 'bkfile' && el.files?.[0]) {
     try {
       const { data: nd, savedAt } = parseBackup(await el.files[0].text());

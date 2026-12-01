@@ -75,3 +75,8 @@ td input[type=text]{width:100%}
 .modal .panel{max-width:760px;width:100%;max-height:85vh;overflow:auto;margin:0}
 .qno{font-size:20px;background:var(--ai);color:#fff;padding:0 10px}.qno b{font-size:26px}
 .ord{border:2px solid var(--ink);padding:2px 6px;background:#fff;display:inline-flex;gap:4px;align-items:center}
+
+.hb.faint{opacity:.55;font-weight:400}
+.rehearsal-band{background:var(--p-y);color:#000;border-block:3px solid #000;text-align:center;font-weight:700;padding:6px}
+.rehearsal-tools{background:#fff3c4;border-bottom:2px solid var(--p-y);padding:6px 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.hb,.tabs button,header.top .btn{white-space:nowrap}.hb{padding:0 8px;font-size:12px}header.top{flex-wrap:wrap}

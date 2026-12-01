@@ -1,4 +1,5 @@
 // バックアップ（JSON書き出し/読み込み）、記録CSV、IndexedDB の自動バックアップ世代管理。
+import { getMode, idbNameOf } from './mode';
 import { normalizeData, type AppData } from './store';
 
 export const BACKUP_APP = 'numazu-quiz-control';
@@ -56,11 +57,10 @@ export function idsToPrune(list: Pick<Snapshot, 'id' | 'savedAt'>[], keep = KEEP
 }
 
 // ---- IndexedDB ----
-const DB = 'numazu-quiz-backup';
 const STORE = 'snap';
 function open(): Promise<IDBDatabase> {
   return new Promise((res, rej) => {
-    const r = indexedDB.open(DB, 1);
+    const r = indexedDB.open(idbNameOf(getMode()), 1);
     r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'id', autoIncrement: true });
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
