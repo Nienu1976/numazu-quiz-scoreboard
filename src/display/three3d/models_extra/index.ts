@@ -21,10 +21,11 @@ const EX = (): any => (window as any).HarborModelsExtra;
 
 // 実写PBRテクスチャ（Poly Haven CC0）は画像ファイル（public/textures）として同梱し、URL で読み込む。
 // pbr_common.js は HarborPhotoTextures1K / 512 の値を Image.src に使うため、data URI の代わりに URL を渡す。
-// 高画質=1K、軽量=512。ビルド出力に含まれ、Service Worker の事前キャッシュ対象になる（オフライン可）。
+// 高画質・軽量とも 512。ビルド出力に含まれ、Service Worker の事前キャッシュ対象になる（オフライン可）。
 const TEX_KEYS = ['concrete', 'fabric', 'painted', 'plaster', 'rust', 'wood'].flatMap((n) => [`${n}_diff`, `${n}_nor`, `${n}_rough`]).concat(['env_dawn']);
 const texMap = (suffix: string) => Object.fromEntries(TEX_KEYS.map((k) => [k, `${import.meta.env.BASE_URL}textures/${k}_${suffix}.jpg`]));
-(window as any).HarborPhotoTextures1K = texMap('1k');
+// 1K は使わない（ユーザー評価: 512 の方が見た目も良い）。高画質でも 512 を使い、1K ファイルは同梱しない
+(window as any).HarborPhotoTextures1K = undefined;
 (window as any).HarborPhotoTextures512 = texMap('512');
 
 /** 画質（通常='high'、軽量='low'）。モデル生成時に options.quality として渡す。r2view が軽量モードに連動して設定する */
