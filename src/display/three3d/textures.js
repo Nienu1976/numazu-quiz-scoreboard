@@ -246,6 +246,86 @@ function drawFit(ctx, text, x, y, maxW, size, minSize) {
     ctx.fillText('失格', w / 2, by + boxH / 2 + 4);
   }
 
+
+  /** 3R-A / 3R-B / ExR2 / F 用の黒板面（受信した値をそのまま描く） */
+  function drawRoundTag(ctx, w, h, p) {
+    ctx.fillStyle = PALETTE.koku;
+    ctx.fillRect(0, 0, w, h);
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = '#000000';
+    ctx.strokeRect(4, 4, w - 8, h - 8);
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'left';
+    const big = (text, size, unit) => {
+      ctx.fillStyle = PALETTE.chalk;
+      ctx.font = `900 ${size}px "Big Shoulders Stencil Display", Impact, sans-serif`;
+      ctx.fillText(text, 28, h - 26);
+      const nw = ctx.measureText(text).width;
+      ctx.fillStyle = '#b9c2b2';
+      ctx.font = '400 52px "Dela Gothic One", sans-serif';
+      ctx.fillText(unit, 28 + nw + 10, h - 38);
+    };
+    const xboxes = (n, on, size) => {
+      const gap = 18;
+      const bx = w - size - 26;
+      for (let k = 0; k < n; k++) {
+        const by = 28 + k * (size + gap);
+        if (k < on) {
+          ctx.fillStyle = PALETTE.sabi;
+          ctx.fillRect(bx, by, size, size);
+          ctx.fillStyle = PALETTE.kinari;
+          ctx.font = `700 ${size * 0.8}px "BIZ UDPGothic", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('×', bx + size / 2, by + size / 2 + 2);
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'alphabetic';
+        } else {
+          ctx.lineWidth = 6;
+          ctx.strokeStyle = '#8a7e6e';
+          ctx.strokeRect(bx, by, size, size);
+        }
+      }
+    };
+    if (p.kind === '3R-A') { big(String(p.score), 206, '点'); xboxes(2, p.x, 76); }
+    else if (p.kind === 'ExR2') { big(String(p.o), 206, '○'); xboxes(1, p.x, 96); }
+    else if (p.kind === '3R-B') {
+      big(String(p.c * p.w), 170, '点');
+      ctx.fillStyle = '#b9c2b2';
+      ctx.font = '400 40px "Dela Gothic One", sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('正', w - 120, 90);
+      ctx.fillText('誤', w - 120, 180);
+      ctx.fillStyle = PALETTE.chalk;
+      ctx.font = '900 84px "Big Shoulders Stencil Display", Impact, sans-serif';
+      ctx.fillText(String(p.c), w - 28, 94);
+      ctx.fillText(String(p.w), w - 28, 184);
+      ctx.textAlign = 'left';
+    } else if (p.kind === 'F') {
+      big(String(p.o), 150, '○');
+      if (p.rest > 0) {
+        ctx.fillStyle = PALETTE.shiro;
+        ctx.fillRect(w - 232, 30, 204, 196);
+        ctx.fillStyle = PALETTE.aka;
+        ctx.font = '400 44px "Dela Gothic One", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('休み', w - 130, 98);
+        ctx.fillStyle = '#101010';
+        ctx.font = '900 120px "Big Shoulders Stencil Display", Impact, sans-serif';
+        ctx.fillText(String(p.rest), w - 150, 204);
+        ctx.font = '400 40px "Dela Gothic One", sans-serif';
+        ctx.fillText('問', w - 76, 200);
+        ctx.textAlign = 'left';
+      } else {
+        for (let k = 0; k < 10; k++) {
+          const px = w - 232 + (k % 5) * 42, py = 40 + Math.floor(k / 5) * 90;
+          if (k < p.o) { ctx.fillStyle = PALETTE.chalk; ctx.fillRect(px, py, 34, 76); }
+          else { ctx.lineWidth = 5; ctx.strokeStyle = '#8a7e6e'; ctx.strokeRect(px, py, 34, 76); }
+        }
+      }
+    }
+  }
+
   /**
    * 下部黒板 / 勝ち抜け赤板テクスチャ
    */
@@ -254,6 +334,7 @@ function drawFit(ctx, text, x, y, maxW, size, minSize) {
     const w = canvas.width;
     const h = canvas.height;
     const isWin = player.st === 'win';
+    if (player.kind && !isWin) { drawRoundTag(ctx, w, h, player); return; }
 
     if (isWin) {
       ctx.fillStyle = PALETTE.aka;

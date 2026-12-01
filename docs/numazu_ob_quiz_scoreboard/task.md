@@ -54,7 +54,7 @@
 - [x] 操作画面: 早押し入力（3行レイアウト）2R〜F全ラウンド — control-dev
 - [x] 操作画面: 組分け（2R mod5・席入替）・3Rコース選択・SF組分け — control-dev
 - [x] 表示画面: 自動投影（Window Management API）— 操作画面「投影開始」。外部ディスプレイ検出→全画面。不可時は通常ウィンドウ＋手動移動案内（実機の複数ディスプレイは未確認） — display-dev
-- [~] 表示画面: ラウンド別表示・演出 — 2R 3Dを display.html に移植済み（src/display/）。演出は操作画面が作るID付きイベント（protocol.ts DisplayCue / shared/cues.ts）を再生し、表示側は状態から推測しない（gate.tsで二重再生・組切替・undo・初回は即時反映）。1Rは確定後の順位・プレート色の簡易表示。1R結果の組別ターンオーバー発表（src/display/intro.ts、操作は src/control/intro.ts のパネル）と問題番号 Q. 表示を追加。3R以降（コース選択・3R-A/B/C・ExR・SF・F・サドンデス）は src/display/rounds.ts にmock準拠の2D表示を実装済み（ID付きcueでCSS演出。3D札は2Rのみ）— display-dev
+- [~] 表示画面: ラウンド別表示・演出 — 2R 3Dを display.html に移植済み（src/display/）。演出は操作画面が作るID付きイベント（protocol.ts DisplayCue / shared/cues.ts）を再生し、表示側は状態から推測しない（gate.tsで二重再生・組切替・undo・初回は即時反映）。1Rは確定後の順位・プレート色の簡易表示。1R結果の組別ターンオーバー発表（src/display/intro.ts、操作は src/control/intro.ts のパネル）と問題番号 Q. 表示を追加。3R以降（コース選択・3R-A/B/C・ExR・SF・F・サドンデス）は src/display/rounds.ts にmock準拠の2D表示を実装済み（ID付きcueでCSS演出）。3R-A/3R-B/ExR2/F/サドンデスは2Rと共通の3D札（r2view.ts applyRound。?flat=1で2Dフォールバック）。封筒(3R-C)・SFタイマー・コース看板は2D（Antigravityの造形待ち）— display-dev
 - [x] PWA化（オフライン起動）— manifest＋Service Worker（ビルド時に全アセットを事前キャッシュ、更新検知バナー）。localhostでオフライン再読込を確認。GitHub Pages実機は未確認 — display-dev
 - [x] エントリーサイト（LP・エントリー・公開リスト・管理）Cloudflare Pages + D1 — entry-dev（site/、Vitest 24件、手順書 cloudflare_setup.md。デプロイはユーザー作業。未決: 会場/参加費/受付期間/規約/問い合わせ/個人情報文面）
 - [x] Googleフォーム案（設問・変換 src/shared/gformImport.ts・比較表 entry_options.md） — entry-dev（操作画面への組込は control-dev）

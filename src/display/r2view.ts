@@ -4,7 +4,7 @@ import './three3d/textures.js';
 import './three3d/models.js';
 import * as THREE from 'three';
 import { gsap as G } from 'gsap';
-import type { DisplayCue, DisplayPayload, PlateKey } from '../shared/protocol';
+import type { DisplayCue, DisplayPayload, DisplayRound, PlateKey } from '../shared/protocol';
 
 type R2 = NonNullable<DisplayPayload['r2']>;
 
@@ -15,16 +15,18 @@ const LOSE = 2;
 const PLATE_C: Record<PlateKey, string> = { red: 'r', blue: 'b', yellow: 'y', green: 'g' };
 const pad = (i: number) => String(i + 1).padStart(2, '0');
 
-interface P { sd: boolean; sdDim: boolean; n: string; k: string; c: string; o: number; x: number; st: 'play' | 'win' | 'out'; rank: number; holder: boolean }
+interface P { kind?: string; score: number; cc: number; w: number; rest: number; sd: boolean; sdDim: boolean; n: string; k: string; c: string; o: number; x: number; st: 'play' | 'win' | 'out'; rank: number; holder: boolean }
 
 export interface R2View {
   /** cues が無ければ状態だけで即時反映（演出なし）。ある場合のみ、その演出を再生する */
   apply(r2: R2, cues?: DisplayCue[]): void;
+  /** 3R-A / 3R-B / ExR2 / F とサドンデス（札が並ぶ画面）を3Dで表示 */
+  applyRound(r: DisplayRound, cues?: DisplayCue[]): void;
   resize(): void;
   setActive(on: boolean): void;
 }
 
-export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flash: HTMLElement, hud: { label: HTMLElement; left: HTMLElement }): R2View {
+export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flash: HTMLElement, hud: { label: HTMLElement; left: HTMLElement; config?: (kind: string, questionNo: number) => void }): R2View {
   const reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const lite = reducedMotion || /[?&]lite=1/.test(location.search); // 軽量: アニメ即時（確認用・動きを減らす設定）
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !lite, powerPreference: 'high-performance' });
@@ -55,6 +57,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
   let S: P[] = [];
   let rigs: any[] = [];
   let doneNow = false;
+  let curKind = '2R';
   let timers: number[] = [];
   let active = false;
   let rafId: number | null = null;
@@ -64,19 +67,21 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
   const holderIdx = () => S.findIndex((p) => p.holder);
   const reachOf = (i: number) => {
     const p = S[i]!;
-    return p.st === 'play' && (p.o >= 4 || (p.o >= 3 && p.holder));
+    return !p.kind && p.st === 'play' && (p.o >= 4 || (p.o >= 3 && p.holder));
   };
   void reachOf;
 
-  function buildRigs(n: number) {
+  function buildRigs(n: number, scale = 1) {
     rigs.forEach((r) => scene.remove(r.root));
     const rows = Math.ceil(n / 6);
     rigs = S.map((p, i) => {
       const rig = HM.createCardRig(shared, p, i, LOSE);
-      const row = Math.floor(i / 6);
-      const inRow = Math.min(6, n - row * 6);
-      const col = i % 6;
-      rig.root.position.set((col - (inRow - 1) / 2) * 1.98, rows === 1 ? -0.6 : row === 0 ? 0.85 : -2.05, 0);
+      const per = Math.min(6, Math.ceil(n / rows)); // 行ごとの枚数を均等に
+      const row = Math.floor(i / per);
+      const inRow = Math.min(per, n - row * per);
+      const col = i % per;
+      rig.root.position.set((col - (inRow - 1) / 2) * 1.98 * scale, rows === 1 ? -0.6 : row === 0 ? 0.85 : -2.05, 0);
+      rig.root.scale.setScalar(scale);
       scene.add(rig.root);
       return rig;
     });
@@ -103,9 +108,9 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
       }
     }
     if (tag) {
-      const key = `${p.o}|${p.x}|${p.st}|${p.rank}`;
+      const key = `${p.kind ?? ''}|${p.o}|${p.x}|${p.st}|${p.rank}|${p.score}|${p.cc}|${p.w}|${p.rest}`;
       if (rig.lastTagKey !== key) {
-        HT.drawScoreTag(rig.tagCanvas, p, LOSE);
+        HT.drawScoreTag(rig.tagCanvas, { ...p, c: p.cc, kind: p.kind === '2R' ? undefined : p.kind }, LOSE);
         rig.tagTex.needsUpdate = true;
         rig.lastTagKey = key;
       }
@@ -120,7 +125,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     rig.haloGroup.visible = p.holder;
     rig.reachHaloGroup.visible = reach;
     rig.reachHaloGroup.scale.set(1, 1, 1);
-    rig.mastGroup.visible = p.st === 'play';
+    rig.mastGroup.visible = p.st === 'play' && !p.kind; // 回転灯は2Rの連答権のみ
     if (p.holder) {
       rig.domeMat.color.setHex(0xc9ffe0);
       rig.domeMat.emissive.setHex(0x3ee08f);
@@ -250,20 +255,25 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     return r2.seats.map((s) => ({
       sd: sdOn && r2.sdPlayers.includes(s.seatNo), sdDim: sdOn && !r2.sdPlayers.includes(s.seatNo),
       n: s.displayName, k: '', c: s.plate ? PLATE_C[s.plate] : 'g',
-      o: s.o, x: s.x, st: s.status, rank: s.winOrder ?? 0, holder: s.isHolder,
+      o: s.o, x: s.x, st: s.status, rank: s.winOrder ?? 0, holder: s.isHolder, score: 0, cc: 0, w: 0, rest: 0,
     }));
   }
 
-  function apply(r2: R2, cues?: DisplayCue[]) {
-    hud.label.textContent = '宏大杯　' + (r2.phase === 'sd' ? `${r2.label}　サドンデス${r2.sdRemaining !== undefined ? `　残り${r2.sdRemaining}問` : ''}` : r2.phase === 'needSD' ? `${r2.label}　同点・サドンデス待ち` : r2.label);
-    hud.label.dataset.group = r2.label;
-    hud.left.textContent = String(Math.max(0, r2.seatsToWin - r2.winCount));
+  interface Model { kind: string; label: string; phase: R2['phase']; sdRemaining?: number; seatsToWin: number; winCount: number; seats: P[]; questionNo: number }
+  const REST_SCALE = (n: number, kind: string) => (kind === 'F' && n <= 4 ? 1.4 : 1);
+  function applyCore(m: Model, cues?: DisplayCue[]) {
+    hud.label.textContent = '宏大杯　' + (m.phase === 'sd' ? `${m.label}　サドンデス${m.sdRemaining !== undefined ? `　残り${m.sdRemaining}問` : ''}` : m.phase === 'needSD' ? `${m.label}　同点・サドンデス待ち` : m.label);
+    hud.label.dataset.group = m.label;
+    hud.left.textContent = String(Math.max(0, m.seatsToWin - m.winCount));
+    hud.config?.(m.phase === 'sd' || m.phase === 'needSD' ? 'SD' : m.kind, m.questionNo);
     // 演出中に次の状態が来たら、前の演出は即座に完了させる
     if (rigs.length) renderAll();
-    const sameLayout = rigs.length === r2.seats.length && S.length === r2.seats.length;
-    S = toState(r2);
-    doneNow = r2.phase === 'done';
-    if (!sameLayout) buildRigs(r2.seats.length);
+    const scale = REST_SCALE(m.seats.length, m.kind);
+    const sameLayout = rigs.length === m.seats.length && S.length === m.seats.length && curKind === m.kind;
+    S = m.seats;
+    curKind = m.kind;
+    doneNow = m.phase === 'done';
+    if (!sameLayout) buildRigs(m.seats.length, scale);
     const list = (cues ?? []).filter((c) => c.seat === undefined || c.seat < S.length);
     if (!list.length || !fontsReady) { renderAll(); return; }
 
@@ -294,6 +304,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
         case 'reach': reachShow(i); break;
         case 'wrong':
           syncTex(i, false, true);
+          if (curKind === '3R-A') popBanner(i, '×　0点に戻る', false);
           if (!fast()) G.fromTo(rigs[i].motionGroup.position, { x: -0.14 }, { x: 0, duration: 0.45, ease: 'elastic.out(1.4, 0.2)' });
           break;
         case 'lose': sink(i); break;
@@ -311,6 +322,19 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     });
     // 演出を持たない席は黒板をそのまま反映
     S.forEach((_, i) => { if (!touched.has(i)) syncTex(i, false, true); });
+  }
+
+  function apply(r2: R2, cues?: DisplayCue[]) {
+    applyCore({ kind: '2R', label: r2.label, phase: r2.phase, sdRemaining: r2.sdRemaining, seatsToWin: r2.seatsToWin, winCount: r2.winCount, seats: toState(r2), questionNo: r2.questionNo ?? 0 }, cues);
+  }
+  function applyRound(r: DisplayRound, cues?: DisplayCue[]) {
+    const sdOn = r.phase === 'sd' || r.phase === 'needSD';
+    const seats: P[] = r.seats.map((s) => ({
+      kind: r.kind, sd: sdOn && r.sdPlayers.includes(s.seatNo), sdDim: sdOn && !r.sdPlayers.includes(s.seatNo),
+      n: s.displayName, k: '', c: s.plate ? PLATE_C[s.plate] : 'g',
+      o: s.o, x: s.x, st: s.status, rank: s.winOrder ?? 0, holder: false, score: s.score, cc: s.c, w: s.w, rest: s.rest,
+    }));
+    applyCore({ kind: r.kind, label: r.label, phase: r.phase, sdRemaining: r.sdRemaining, seatsToWin: r.seatsToWin, winCount: r.winCount, seats, questionNo: r.questionNo }, cues);
   }
 
   /* ---- 描画ループ ---- */
@@ -355,17 +379,17 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
       syncTex(i, true, true);
     });
   });
-  const origApply = apply;
   let fontsRequested = false;
+  function afterApply() {
+    if (!fontsRequested) { fontsRequested = true; void refreshFonts(); }
+    else if (fontsReady) {
+      // 名前が増えたときの未読込グリフ対策
+      void loadFonts().then(() => { rigs.forEach((rig, i) => { rig.lastFrontKey = ''; rig.lastTagKey = ''; HT.drawCardBack(rig.backCanvas, S[i]); rig.backTex.needsUpdate = true; syncTex(i, true, true); }); });
+    }
+  }
   return {
-    apply(r2: R2, cues?: DisplayCue[]) {
-      origApply(r2, cues);
-      if (!fontsRequested) { fontsRequested = true; void refreshFonts(); }
-      else if (fontsReady) {
-        // 名前が増えたときの未読込グリフ対策
-        void loadFonts().then(() => { rigs.forEach((rig, i) => { rig.lastFrontKey = ''; rig.lastTagKey = ''; HT.drawCardBack(rig.backCanvas, S[i]); rig.backTex.needsUpdate = true; syncTex(i, true, true); }); });
-      }
-    },
+    applyRound(r: DisplayRound, cues?: DisplayCue[]) { applyRound(r, cues); afterApply(); },
+    apply(r2: R2, cues?: DisplayCue[]) { apply(r2, cues); afterApply(); },
     resize,
     setActive,
   };

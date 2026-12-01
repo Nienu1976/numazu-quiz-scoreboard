@@ -31,7 +31,29 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const stage = $('stage'), plain = $('plain'), hd = $('hd');
 const introView = createIntroView(stage);
 const roundsView = createRoundsView(stage);
-const view = createR2View(stage, $<HTMLCanvasElement>('glCanvas'), $('flash'), { label: $('grp'), left: $('left') });
+const RULES: Record<string, { no: string; title: string; rules: [string, string, string?][] }> = {
+  '2R': { no: '2R', title: '第2ラウンド　連答つき 5○2×', rules: [['5○', '勝ち抜け'], ['2×', '失格'], ['2○', '連答権中の正解', 'ren']] },
+  '3R-A': { no: '3R-A', title: '7up-down', rules: [['○＋1', '正解'], ['×→0', '誤答で0に戻る'], ['7点', '勝ち抜け'], ['2×', '失格']] },
+  '3R-B': { no: '3R-B', title: '7by7', rules: [['正×誤', '得点'], ['○ 正解P＋1', '初期 0'], ['× 誤答P−1', '初期 7'], ['3', '誤答Pで失格']] },
+  ExR2: { no: 'ExR', title: '敗者復活　脱落式筆記　第2部', rules: [['4○', '勝ち抜け'], ['1×', '失格']] },
+  F: { no: 'F', title: '決勝　10○2休', rules: [['10○', '優勝'], ['×', '2問休み']] },
+  SD: { no: 'SD', title: 'サドンデス', rules: [['1問', '正解で勝ち抜け'], ['1×', '失格']] },
+};
+function configHud(kind: string, qn: number) {
+  const c = RULES[kind] ?? RULES['2R']!;
+  const noEl = hdEl.querySelector<HTMLElement>('.no')!;
+  noEl.textContent = c.no;
+  noEl.style.fontSize = c.no.length > 2 ? '2.6cqw' : '';
+  hdEl.querySelector('h1')!.textContent = c.title;
+  const rules = hdEl.querySelector('.rules')!;
+  rules.querySelectorAll('.rule:not(.left)').forEach((e) => e.remove());
+  const left = rules.querySelector('.left')!;
+  c.rules.forEach(([b, sp, k]) => { const d = document.createElement('div'); d.className = `rule ${k ?? ''}`; d.innerHTML = `<b>${b}</b><span>${sp}</span>`; rules.insertBefore(d, left); });
+  const q = hdEl.querySelector<HTMLElement>('#qno');
+  if (q) { q.hidden = !(qn > 0); const n = q.querySelector('#qnoN'); if (n) n.textContent = String(qn); }
+}
+const hdEl = $('hd');
+const view = createR2View(stage, $<HTMLCanvasElement>('glCanvas'), $('flash'), { label: $('grp'), left: $('left'), config: configHud });
 
 const PLATE_VAR: Record<PlateKey, string> = { red: 'var(--p-r)', blue: 'var(--p-b)', yellow: 'var(--p-y)', green: 'var(--p-g)' };
 const PLATE_JA: Record<PlateKey, string> = { red: '赤', blue: '青', yellow: '黄', green: '緑' };
@@ -52,6 +74,17 @@ const gate = new CueGate();
 function onState(p: DisplayPayload, cues?: DisplayCue[]) {
   const d = gate.handle(p, cues);
   if (d.mode === 'ignore') return; // 再生済みの演出の重複受信
+  const R3D = new Set(['3R-A', '3R-B', 'ExR2', 'F']);
+  if (p.stage === 'round' && p.round && R3D.has(p.round.kind) && !/[?&]flat=1/.test(location.search)) {
+    // 札が並ぶ画面は3D（2Rと同じ札・正面カメラ）。?flat=1 で2Dのフォールバック表示
+    introView.el.classList.remove('on');
+    roundsView.el.classList.remove('on');
+    plain.classList.remove('on');
+    hd.style.display = '';
+    view.setActive(true);
+    view.applyRound(p.round, d.mode === 'play' ? d.cues : undefined);
+    return;
+  }
   if ((p.stage === 'round' && p.round) || (p.stage === 'course' && p.course) || (p.stage === 'exr1' && p.exr1)) {
     plain.classList.remove('on');
     hd.style.display = 'none';
