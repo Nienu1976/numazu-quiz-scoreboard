@@ -58,7 +58,8 @@
     const group = new THREE.Group();
     group.name = 'LighthouseAndBeam';
 
-    const concreteMat = P.createConcreteMaterial(quality, true);
+    const concreteMat = P.createConcreteMaterial(quality, false);
+    concreteMat.color.setHex(0xd6dadf);
     const whitePaintMat = P.createPaintedMaterial(quality, '#edeae0', true, 0.62);
     const redPaintMat = P.createPaintedMaterial(quality, '#b82538', true, 0.58);
     const rustMat = P.createRustMaterial(quality);

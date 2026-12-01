@@ -162,13 +162,13 @@ button.q-active {
 <body>
 
 <header>
-  <h1>3D造形プレビュー (v3 実写PBR)</h1>
+  <h1>3D造形プレビュー (v4 漁船・灯台改修)</h1>
   <div class="tabs" id="tabs"></div>
   <div class="q-switch" id="qSwitch">
-    <button data-q="compare" class="q-active" type="button">3種比較 (v2 / v3高画質 / v3軽量)</button>
-    <button data-q="high" type="button">v3 高画質 (1K)</button>
-    <button data-q="low" type="button">v3 軽量 (512)</button>
-    <button data-q="v2" type="button">前回 v2</button>
+    <button data-q="compare" class="q-active" type="button">3種比較 (v3 / v4高画質 / v4軽量)</button>
+    <button data-q="high" type="button">v4 高画質 (1K)</button>
+    <button data-q="low" type="button">v4 軽量 (512)</button>
+    <button data-q="v3" type="button">前回 v3</button>
   </div>
   <button id="resetCamBtn" type="button">正面に戻す</button>
 </header>
@@ -180,9 +180,9 @@ button.q-active {
     <p id="infoDesc">ドラッグで回転 / ホイールでズーム / タブ選択で v2・v3高画質(1K)・v3軽量(512px) を並べて比較</p>
   </div>
   <div class="compare-labels" id="compareLabels">
-    <span>前回 (v2 プロシージャル)</span>
-    <span>今回 (v3 高画質 1K実写)</span>
-    <span>今回 (v3 軽量 512px実写)</span>
+    <span>前回 (v3)</span>
+    <span>今回 (v4 高画質 1K)</span>
+    <span>今回 (v4 軽量 512px)</span>
   </div>
   <div class="hud-stats" id="hudStats">FPS: -- / TRIS: - / CALLS: -</div>
 </div>
@@ -190,21 +190,8 @@ button.q-active {
 <div class="controls-bar" id="controlsBar"></div>
 
 <script src="./assets_3d/three.min.js"></script>
-<!-- 前回 v2 スナップショット (HarborModelsExtraV2) -->
-<script src="./assets_3d/v2_models/pbr_common.js"></script>
-<script src="./assets_3d/v2_models/tairyo_flag.js"></script>
-<script src="./assets_3d/v2_models/lighthouse_beam.js"></script>
-<script src="./assets_3d/v2_models/fishing_boat.js"></script>
-<script src="./assets_3d/v2_models/quay_and_sea.js"></script>
-<script src="./assets_3d/v2_models/title_sign.js"></script>
-<script src="./assets_3d/v2_models/pier_and_bollards.js"></script>
-<script src="./assets_3d/v2_models/rotating_lighthouse.js"></script>
-<script src="./assets_3d/v2_models/tide_gauge.js"></script>
-<script src="./assets_3d/v2_models/fishbox_rack_envelopes.js"></script>
-<script src="./assets_3d/v2_models/harbor_clock_tower.js"></script>
-<script src="./assets_3d/v2_models/rope.js"></script>
 
-<!-- 今回 v3 CC0実写PBRテクスチャパック & モデル (HarborPBR + HarborModelsExtra) -->
+<!-- 今回 v4 CC0実写PBRテクスチャパック & モデル (HarborPBR + HarborModelsExtra) -->
 <script src="../../../src/display/three3d/models_extra/photo_textures_512.js"></script>
 <script src="./assets_3d/photo_textures_1k.js"></script>
 <script src="../../../src/display/three3d/models_extra/pbr_common.js"></script>
@@ -219,13 +206,16 @@ button.q-active {
 <script src="../../../src/display/three3d/models_extra/fishbox_rack_envelopes.js"></script>
 <script src="../../../src/display/three3d/models_extra/harbor_clock_tower.js"></script>
 <script src="../../../src/display/three3d/models_extra/rope.js"></script>
+<!-- 前回 v3 比較スナップショット (漁船・灯台) -->
+<script src="./assets_3d/v3_models/fishing_boat.js"></script>
+<script src="./assets_3d/v3_models/lighthouse_beam.js"></script>
 
 <script>
 (function () {
   'use strict';
 
-  const V2 = window.HarborModelsExtraV2;
-  const V3 = window.HarborModelsExtra;
+  const V4 = window.HarborModelsExtra;
+  const V3 = Object.assign({}, V4, window.HarborModelsExtraV3 || {});
   const PBR = window.HarborPBR;
   const canvas = document.getElementById('glCanvas');
   const tabsEl = document.getElementById('tabs');
@@ -300,11 +290,11 @@ button.q-active {
     {
       id: 'boat',
       label: '3. 漁船',
-      desc: '断面ロフト曲面船体・船首反り・前傾操舵室窓枠・マストワイヤー・浮き球・タイヤフェンダー',
+      desc: '白×赤の船体塗装・大型船名札(ロゴなし)・断面ロフト曲面船体・操舵室・浮き球',
       cam: { pos: [0, 1.8, 8.8], target: [0, 1.3, 0] },
       compareDist: 17.5,
       compareSpread: 5.0,
-      build: function (api, q, extra) { return api.createFishingBoat(Object.assign({ name: '沼東丸', quality: q }, extra || {})); }
+      build: function (api, q, extra) { return api.createFishingBoat(Object.assign({ name: '宏大杯', quality: q }, extra || {})); }
     },
     {
       id: 'quay',
@@ -434,7 +424,7 @@ button.q-active {
     compareLabels.style.display = (activeMode !== 'all' && qualityMode === 'compare') ? 'flex' : 'none';
 
     if (activeMode === 'all') {
-      const api = qualityMode === 'v2' ? V2 : V3;
+      const api = qualityMode === 'v3' ? V3 : V4;
       const q = qualityMode === 'low' ? 'low' : 'high';
       const items = MODELS.slice(1);
       const cols = 4;
@@ -460,9 +450,9 @@ button.q-active {
     } else if (qualityMode === 'compare') {
       const spread = def.compareSpread || 4.8;
       const specs = [
-        { api: V2, q: 'high', x: -spread },
-        { api: V3, q: 'high', x: 0 },
-        { api: V3, q: 'low', x: spread }
+        { api: V3, q: 'high', x: -spread },
+        { api: V4, q: 'high', x: 0 },
+        { api: V4, q: 'low', x: spread }
       ];
       specs.forEach(function (sp) {
         const m = def.build(sp.api, sp.q);
@@ -473,7 +463,7 @@ button.q-active {
       });
       renderControls(def.id);
     } else {
-      const api = qualityMode === 'v2' ? V2 : V3;
+      const api = qualityMode === 'v3' ? V3 : V4;
       const q = qualityMode === 'low' ? 'low' : 'high';
       const inst = def.build(api, q, def.id === 'quay' ? { width: 16, depth: 8, bollardCount: 4 } : {});
       stageGroup.add(inst);
@@ -497,7 +487,7 @@ button.q-active {
   function renderControls(id) {
     controlsEl.innerHTML = '';
     if (id === 'all') {
-      controlsEl.innerHTML = '<span>個別タブを選ぶと「前回(v2) / 今回(v3高画質1K) / 今回(v3軽量512px)」の3種同時比較とギミック確認ができます。</span>';
+      controlsEl.innerHTML = '<span>個別タブ（3. 漁船 / 2. 灯台）を選ぶと「前回(v3) / 今回(v4高画質1K) / 今回(v4軽量512px)」の3種同時比較ができます。</span>';
       return;
     }
     const targets = activeList.map(function (a) { return a.inst; });
@@ -514,7 +504,7 @@ button.q-active {
       btnFlag.textContent = 'マストに大漁旗を付ける';
       btnFlag.onclick = function () {
         targets.forEach(function (t, i) {
-          const api = (qualityMode === 'v2' || (qualityMode === 'compare' && i === 0)) ? V2 : V3;
+          const api = (qualityMode === 'v3' || (qualityMode === 'compare' && i === 0)) ? V3 : V4;
           const q = (qualityMode === 'low' || (qualityMode === 'compare' && i === 2)) ? 'low' : 'high';
           const mini = api.createTairyoFlag({ name: '優勝', subtitle: '', width: 1.6, height: 1.1, quality: q });
           mini.position.set(0.82, 0.35, 0);
