@@ -13,6 +13,7 @@ let st: St = load();
 let getData: () => AppData = () => { throw new Error('mountIntro 未実行'); };
 let post: (m: ChannelMessage) => void = () => undefined;
 let panel: HTMLElement | null = null;
+let userOpen: boolean | null = null; // 利用者が開閉を明示したとき（null=自動）
 
 function load(): St {
   try { const j = JSON.parse(localStorage.getItem(KEY) ?? ''); if (j && typeof j.step === 'number') return { active: !!j.active, group: j.group | 0, step: j.step | 0 }; } catch { /* 初回 */ }
@@ -47,15 +48,24 @@ function render() {
   const ok = !!d.groups && r1Finalized(d);
   panel.hidden = !ok;
   if (!ok) return;
+  // 発表が必要な段階（発表中、または2Rタブで未開始）だけ開く。それ以外は小さなタブに折りたたむ（席の下端に重ならないように）
+  const needed = st.active || (d.ui.tab === 'r2' && !d.r2Events.some((e) => e.length));
+  const open = userOpen ?? needed;
+  if (!open) {
+    panel.innerHTML = '<button data-i="expand" class="ip-tab">1R発表 ▲</button>';
+    panel.classList.add('mini');
+    return;
+  }
+  panel.classList.remove('mini');
   const rows = rowsOf(d, st.group);
   const steps = introSteps(rows);
   const gOpts = d.groups!.map((_, i) => `<option value="${i}" ${i === st.group ? 'selected' : ''}>第${i + 1}組</option>`).join('');
   panel.innerHTML = st.active ? `
-    <b>1R結果発表 第${st.group + 1}組</b>
+    <b>1R結果発表 第${st.group + 1}組 <button data-i="fold" class="ip-tab">▼</button></b>
     <div class="ip-row"><button data-i="next" ${st.step >= steps.length - 1 ? 'disabled' : ''}>次へ：${steps[st.step + 1]?.label ?? '（最後）'}</button>
     <button data-i="prev" ${st.step <= 0 ? 'disabled' : ''}>1つ戻る</button><button data-i="end">発表を終了</button></div>
     <div class="ip-steps">${steps.map((s, k) => `<span class="${k < st.step ? 'd' : k === st.step ? 'c' : ''}">${s.label}</span>`).join('')}</div>`
-  : `<b>1R結果発表（ターンオーバー）</b>
+  : `<b>1R結果発表（ターンオーバー） <button data-i="fold" class="ip-tab">▼</button></b>
     <div class="ip-row"><select data-i="grp">${gOpts}</select><button data-i="start">発表開始</button></div>`;
 }
 
@@ -65,7 +75,7 @@ export function mountIntro(opts: { getData: () => AppData; post: (m: ChannelMess
   getData = opts.getData; post = opts.post;
   const css = document.createElement('style');
   css.textContent = `#intro-panel{position:fixed;right:10px;bottom:10px;z-index:50;width:min(420px,92vw);background:#0e2240;color:#f6f3ec;border:3px solid #c8102e;padding:10px 12px;font:14px/1.4 "BIZ UDPGothic",sans-serif;display:flex;flex-direction:column;gap:8px}
-#intro-panel[hidden]{display:none}#intro-panel .ip-row{display:flex;gap:6px;flex-wrap:wrap}
+#intro-panel[hidden]{display:none}#intro-panel.mini{width:auto;padding:2px;border-width:2px}#intro-panel .ip-tab{padding:2px 8px;font-size:12px}#intro-panel .ip-row{display:flex;gap:6px;flex-wrap:wrap}
 #intro-panel button,#intro-panel select{font:700 14px "BIZ UDPGothic",sans-serif;padding:7px 10px;border:2px solid #000;background:#f0b400;color:#141414;cursor:pointer}
 #intro-panel button:disabled{opacity:.4;cursor:not-allowed}#intro-panel .ip-steps{display:flex;flex-wrap:wrap;gap:3px;max-height:96px;overflow:auto}
 #intro-panel .ip-steps span{font-size:12px;padding:3px 5px;border:1px solid #6d7a93;color:#9aa6bd}#intro-panel .ip-steps .d{background:#d8ccad;color:#141414}#intro-panel .ip-steps .c{background:#f6f3ec;color:#141414;border-color:#fff}`;
@@ -81,6 +91,8 @@ export function mountIntro(opts: { getData: () => AppData; post: (m: ChannelMess
     const d = getData();
     const max = introSteps(rowsOf(d, st.group)).length - 1;
     switch (b.dataset.i) {
+      case 'expand': userOpen = true; render(); return;
+      case 'fold': userOpen = false; render(); return;
       case 'start': {
         const sel = panel!.querySelector<HTMLSelectElement>('select[data-i=grp]');
         st = { active: true, group: Number(sel?.value ?? 0), step: 0 };
