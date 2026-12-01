@@ -51,8 +51,8 @@
 - [x] ルールエンジン: サドンデス・Undo — rules-engine-dev
 - [x] 操作画面: 参加者管理・CSV読込 — control-dev
 - [x] 操作画面: ペーパー得点入力（1Rのみ。ExR1は未） — control-dev
-- [~] 操作画面: 早押し入力（3行レイアウト）2R実装済み。3R以降は未 — control-dev
-- [~] 操作画面: 組分け（2R蛇腹・席入替）済み。コース選択・SF組分けは未 — control-dev
+- [x] 操作画面: 早押し入力（3行レイアウト）2R〜F全ラウンド — control-dev
+- [x] 操作画面: 組分け（2R mod5・席入替）・3Rコース選択・SF組分け — control-dev
 - [x] 表示画面: 自動投影（Window Management API）— 操作画面「投影開始」。外部ディスプレイ検出→全画面。不可時は通常ウィンドウ＋手動移動案内（実機の複数ディスプレイは未確認） — display-dev
 - [~] 表示画面: ラウンド別表示・演出 — 2R 3Dを display.html に移植済み（src/display/）。演出は操作画面が作るID付きイベント（protocol.ts DisplayCue / shared/cues.ts）を再生し、表示側は状態から推測しない（gate.tsで二重再生・組切替・undo・初回は即時反映）。1Rは確定後の順位・プレート色の簡易表示。3R以降は未対応 — display-dev
 - [x] PWA化（オフライン起動）— manifest＋Service Worker（ビルド時に全アセットを事前キャッシュ、更新検知バナー）。localhostでオフライン再読込を確認。GitHub Pages実機は未確認 — display-dev
@@ -79,3 +79,4 @@
 - 判断: 1R確定後は参加者追加・削除・欠席変更を不可／確定取消は組分け前のみ／開始済みの組は席入替不可／無効操作（勝抜者への○など）はイベントに記録しない。
 - 未対応: 1R同点の手動並べ替えUI（エンジンは対応済み）、3R以降・ExR・SF・F、SDの対象者選択（エンジン規約どおり自動）、CSV書き出し。
 - バックアップ（control-dev, 12/01）: `src/control/backup.ts`。JSON書き出し/読み込み・確定ごとのIndexedDB自動バックアップ（8世代）・記録CSV。ヘッダーに常設。
+- 3R〜F（control-dev, 12/01）: `src/control/{flow,stages}.ts`。段階ごとにユニットを作成し通し問題番号を連結。通しE2E: `e2e/rehearsal-flow.cjs`。任意の人を選ぶSDは未対応。
