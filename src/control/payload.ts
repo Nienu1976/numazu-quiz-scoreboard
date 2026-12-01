@@ -1,4 +1,4 @@
-// 表示画面へ送るデータの組み立て。ここで displayName / affiliation / 席・得点だけを取り出す（本名・ふりがな・連絡先は触らない）。
+// 表示画面へ送るデータの組み立て。ここで displayName / 席・得点だけを取り出す（本名・ふりがな・連絡先は触らない）。
 import { rank1R, remainingMs, replayTimer, selectorOf } from '../engine';
 import type { DisplayCourse, DisplayPayload, DisplayRoundSeat, DisplaySeat } from '../shared/protocol';
 import { COURSES, COURSE_NAME, courseDone, courseState, exr1Advancers, exr1State } from './flow';
@@ -16,7 +16,6 @@ export function buildPayload(d: AppData, now = Date.now()): DisplayPayload {
       const seats: DisplaySeat[] = s.seats.map((x) => ({
         seatNo: x.seatNo,
         displayName: byId.get(x.playerId)?.displayName ?? '',
-        affiliation: byId.get(x.playerId)?.affiliation ?? '',
         plate: rk.plates[x.playerId] ?? null,
         status: x.status, o: x.o, x: x.x, winOrder: x.winOrder,
         isHolder: s.holder === x.playerId,
@@ -45,7 +44,7 @@ export function buildPayload(d: AppData, now = Date.now()): DisplayPayload {
       const seatNoOf = (id: string) => s.seats.find((x) => x.playerId === id)?.seatNo ?? 0;
       const selector = s.kind === '3R-C' && s.phase === 'main' ? selectorOf(s) : null;
       const seats: DisplayRoundSeat[] = s.seats.map((x) => ({
-        seatNo: x.seatNo, displayName: byId.get(x.playerId)?.displayName ?? '', affiliation: byId.get(x.playerId)?.affiliation ?? '',
+        seatNo: x.seatNo, displayName: byId.get(x.playerId)?.displayName ?? '',
         plate: rk.plates[x.playerId] ?? null, status: x.status, o: x.o, x: x.x, winOrder: x.winOrder, isHolder: false,
         score: x.score, c: x.c, w: x.w, rest: x.rest, isSelector: selector === x.playerId,
       }));
@@ -61,14 +60,14 @@ export function buildPayload(d: AppData, now = Date.now()): DisplayPayload {
           finalRanking: s.finalRanking ? s.finalRanking.map(seatNoOf) : null,
           ...(s.sd && !s.sd.finished ? { sdRemaining: s.sd.maxQuestions - s.sd.questionCount } : {}),
           ...(s.kind === '3R-C' ? { envelopes: s.envelopes.map((e) => ({ id: e.id, questionNo: e.questionNo, initial: e.initial, used: e.used, current: e.id === s.currentEnvelope })) } : {}),
-          ...(s.kind === 'SF' ? { timer: { started: t.started, running: t.running, timeUp: s.timeUp, inputClosed: s.inputClosed, remainingMs: remainingMs(t, now), sentAt: now } } : {}),
+          ...(s.kind === 'SF' ? { timer: { started: t.started, running: t.running && !s.timeUp, timeUp: s.timeUp, inputClosed: s.inputClosed, remainingMs: s.timeUp ? 0 : remainingMs(t, now), sentAt: now } } : {}),
         },
       };
     }
     if (stage === 'r3') {
       const cs = courseState(d);
       if (cs) {
-        const who = (id: string) => ({ displayName: byId.get(id)?.displayName ?? '', affiliation: byId.get(id)?.affiliation ?? '' });
+        const who = (id: string) => ({ displayName: byId.get(id)?.displayName ?? '' });
         const next = cs.order.find((id) => !(id in cs.chosen));
         const course: DisplayCourse = {
           capacity: cs.capacity, chosenCount: Object.keys(cs.chosen).length, total: cs.order.length,
@@ -84,7 +83,7 @@ export function buildPayload(d: AppData, now = Date.now()): DisplayPayload {
     if (stage === 'exr') {
       const es = exr1State(d);
       if (es) {
-        return { v: 1, at: now, stage: 'exr1', exr1: { finalized: es.finalized, advancers: es.finalized ? exr1Advancers(d).map((id) => ({ displayName: byId.get(id)?.displayName ?? '', affiliation: byId.get(id)?.affiliation ?? '' })) : [] } };
+        return { v: 1, at: now, stage: 'exr1', exr1: { finalized: es.finalized, advancers: es.finalized ? exr1Advancers(d).map((id) => ({ displayName: byId.get(id)?.displayName ?? '' })) : [] } };
       }
     }
   }
@@ -96,7 +95,7 @@ export function buildPayload(d: AppData, now = Date.now()): DisplayPayload {
         finalized: fin,
         rows: fin
           ? rk.order.map((id) => ({
-              rank: rk.ranks[id]!, displayName: byId.get(id)!.displayName, affiliation: byId.get(id)!.affiliation, plate: rk.plates[id]!,
+              rank: rk.ranks[id]!, displayName: byId.get(id)!.displayName, plate: rk.plates[id]!,
             }))
           : [],
       },

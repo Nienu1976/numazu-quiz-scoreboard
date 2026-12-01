@@ -249,7 +249,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     const sdOn = r2.phase === 'sd' || r2.phase === 'needSD';
     return r2.seats.map((s) => ({
       sd: sdOn && r2.sdPlayers.includes(s.seatNo), sdDim: sdOn && !r2.sdPlayers.includes(s.seatNo),
-      n: s.displayName, k: s.affiliation, c: s.plate ? PLATE_C[s.plate] : 'g',
+      n: s.displayName, k: '', c: s.plate ? PLATE_C[s.plate] : 'g',
       o: s.o, x: s.x, st: s.status, rank: s.winOrder ?? 0, holder: s.isHolder,
     }));
   }

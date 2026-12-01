@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { autoRun, dummyPlayers, randomScores } from '../rehearsal';
-import { addPlayers, emptyData, makeGroups, r1Dispatch, r2State } from '../store';
+import { addPlayers, emptyData, makeGroups, r1Dispatch, r2Dispatch, r2State } from '../store';
 import { idbNameOf, storageKeyOf } from '../mode';
 import { importGformCsv } from '../../shared/gformImport';
 
@@ -17,6 +17,7 @@ describe('リハーサル', () => {
     for (let g = 0; g < 5; g++) {
       d = autoRun(d, g, rng);
       expect(r2State(d, g)!.phase).toBe('done');
+      d = r2Dispatch(d, g, { type: 'finalize' }); // 前の組を確定しないと次の組は入力できない
     }
   });
   it('本番とリハーサルで保存領域が別', () => {

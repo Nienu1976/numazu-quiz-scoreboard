@@ -10,7 +10,7 @@ import {
   exr1Advancers, exr1Init, exr1State, stageReady, uncreate,
 } from './flow';
 import {
-  calcUnits, canUnfinalizeUnit, r1State, swapUnitSeats, uDispatch, uTimer, uUndo, uUnfinalize,
+  blockerOf, calcUnits, canUnfinalizeUnit, moveUnit, r1State, swapUnitSeats, uDispatch, uTimer, uUndo, uUnfinalize,
   type AppData, type Stage, type Tab,
 } from './store';
 import { parseCsv } from './csv';
@@ -64,7 +64,8 @@ export function pressPanel(d: AppData, key: string, rehearsal = false): string {
   const rk = rank1R(r1State(d));
   const fixLast = (t: string) => t.replace(/\bp\d+\b/g, (m) => label(d, m)).replace('SD: correct', 'SD ○').replace('SD: wrong', 'SD ×').replace('SD: through', 'SD スルー');
   const sdAlive = (id: string) => !!s.sd && !s.sd.finished && s.sd.players.includes(id) && !s.sd.winners.includes(id) && !s.sd.losers.includes(id);
-  const can = (id: string) => (s.phase === 'main' ? !s.inputClosed && canAnswer(s, id) : s.phase === 'sd' ? sdAlive(id) : false);
+  const blocker = blockerOf(d, key);
+  const can = (id: string) => !blocker && (s.phase === 'main' ? !s.inputClosed && canAnswer(s, id) : s.phase === 'sd' ? sdAlive(id) : false);
   const sdSet = new Set(s.sd?.players ?? s.sdPending?.players ?? []);
   const selector = s.kind === '3R-C' && s.phase === 'main' ? selectorOf(s) : null;
   const fin = s.finalized;
@@ -92,14 +93,15 @@ export function pressPanel(d: AppData, key: string, rehearsal = false): string {
     `<button class="pb ${cls}" data-act="ans" data-u="${k}" data-ev="${ev}" data-id="${x.playerId}" ${can(x.playerId) ? '' : 'disabled'}>${can(x.playerId) ? m : mark(x)}</button>`).join('');
 
   let banner = '';
-  if (s.phase === 'needSD') banner = `<div class="banner">同点のためサドンデス（${s.sdPending!.players.map((id) => esc(label(d, id))).join('・')}で残り${s.sdPending!.slots}枠）　<button class="btn warn" data-act="sd-start" data-u="${k}">サドンデスを始める</button></div>`;
+  if (blocker && !s.finalized) banner = `<div class="banner">前の「${esc(blocker.label)}」が終わってから入力できます（問題番号が重ならないよう、プレイ順で進めます）</div>`;
+  else if (s.phase === 'needSD') banner = `<div class="banner">同点のためサドンデス（${s.sdPending!.players.map((id) => esc(label(d, id))).join('・')}で残り${s.sdPending!.slots}枠）　<button class="btn warn" data-act="sd-start" data-u="${k}">サドンデスを始める</button></div>`;
   else if (s.phase === 'sd') banner = `<div class="banner">サドンデス中（1○1×・残り${s.sd!.maxQuestions - s.sd!.questionCount}問）— 対象者: ${s.sd!.players.map((id) => esc(label(d, id))).join('・')}</div>`;
   else if (s.phase === 'done') banner = `<div class="banner">${esc(c.ref.label)} 終了${fin ? '（確定済み）' : ''}　<span class="result">${(s.finalRanking ?? []).map((id, i) => `<span style="color:var(--ink)">${i + 1}. ${esc(label(d, id))}</span>`).join('')}</span></div>`;
   else if (s.kind === 'SF' && s.timeUp) banner = `<div class="banner">タイムアップ — ${s.inputClosed ? '入力を締め切りました。「判定確定」を押してください' : '読まれている問題が終わるまで入力できます。終わったら「判定確定」'}</div>`;
 
   const doneBtn = s.kind === 'SF' && s.phase === 'main' && s.timeUp
-    ? `<button class="btn pri" data-act="abort" data-u="${k}">判定確定</button>`
-    : `<button class="btn" data-act="abort" data-u="${k}" ${s.phase === 'main' && s.kind !== 'SF' ? '' : 'disabled'}>打ち切り</button>`;
+    ? `<button class="btn pri" data-act="abort" data-u="${k}" ${blocker ? 'disabled' : ''}>判定確定</button>`
+    : `<button class="btn" data-act="abort" data-u="${k}" ${!blocker && s.phase === 'main' && s.kind !== 'SF' ? '' : 'disabled'}>打ち切り</button>`;
   const env = s.kind === '3R-C' ? envelopePanel(d, key, s) : '';
   const timer = s.kind === 'SF' ? timerPanel(d, key, s) : '';
   const selInfo = selector ? `<span>次の選択者 <b>${esc(label(d, selector))}</b></span>` : '';
@@ -113,13 +115,13 @@ export function pressPanel(d: AppData, key: string, rehearsal = false): string {
     <div class="side">
       <button class="btn undo" data-act="undo" data-u="${k}" ${evs.length && !fin ? '' : 'disabled'}>1手戻す</button>
       <div class="last">直前: ${esc(fixLast(s.lastAction)) || '—'}</div>
-      <button class="btn" data-act="through" data-u="${k}" ${(s.phase === 'main' && !s.inputClosed) || s.phase === 'sd' ? '' : 'disabled'}>スルー</button>
+      <button class="btn" data-act="through" data-u="${k}" ${!blocker && ((s.phase === 'main' && !s.inputClosed) || s.phase === 'sd') ? '' : 'disabled'}>スルー</button>
       ${doneBtn}
       ${s.phase === 'done' && !fin ? `<button class="btn pri" data-act="finalize" data-u="${k}">この${s.kind === 'F' ? '決勝' : '組'}を確定</button>` : ''}
       ${fin ? `<button class="btn" data-act="unfinalize" data-u="${k}" ${canUnfinalizeUnit(d, key) ? '' : 'disabled title="次のラウンドが作られているため取り消せません"'}>確定を取り消す</button>` : ''}
     </div>
   </div>
-  ${s.phase === 'main' && !fin ? customSd(d, key, s) : ''}
+  ${s.phase === 'main' && !fin && !blocker ? customSd(d, key, s) : ''}
   ${rehearsal ? `<div class="rehearsal-tools"><b>リハーサル</b> <button class="btn" data-act="rh-step" data-u="${k}" ${s.phase === 'done' ? 'disabled' : ''}>ランダムに1手</button> <button class="btn" data-act="rh-run" data-u="${k}" ${s.phase === 'done' ? 'disabled' : ''}>終了まで自動進行</button></div>` : ''}`;
 }
 
@@ -141,7 +143,7 @@ function envelopePanel(d: AppData, key: string, s: RoundState): string {
       <label class="btn navy">封筒CSVを読み込む<input type="file" id="envcsv" accept=".csv,text/csv,.txt" hidden></label></div>`;
   }
   const cur = s.currentEnvelope;
-  const cells = s.envelopes.map((e) => `<button class="env ${e.used ? 'used' : ''} ${e.id === cur ? 'cur' : ''}" data-act="env" data-u="${esc(key)}" data-e="${e.id}" ${e.used || cur ? 'disabled' : ''}><small>${e.questionNo}</small>${esc(e.initial)}${e.used ? '<i>済</i>' : ''}</button>`).join('');
+  const cells = s.envelopes.map((e) => `<button class="env ${e.used ? 'used' : ''} ${e.id === cur ? 'cur' : ''}" data-act="env" data-u="${esc(key)}" data-e="${e.id}" ${e.used || cur || blockerOf(d, key) ? 'disabled' : ''}><small>${e.questionNo}</small>${esc(e.initial)}${e.used ? '<i>済</i>' : ''}</button>`).join('');
   return `<div class="panel envs"><div class="row"><b>封筒</b>${cur ? '<span class="note">出題中の問題が終わると次の封筒を選べます</span>' : '<span class="note">クリックで出題（選択者が選んだ封筒を押す）</span>'}
     <label class="btn navy">封筒CSVを読み込む<input type="file" id="envcsv" accept=".csv,text/csv,.txt" hidden></label></div><div class="envgrid">${cells}</div></div>`;
 }
@@ -149,15 +151,24 @@ function envelopePanel(d: AppData, key: string, s: RoundState): string {
 function timerPanel(d: AppData, key: string, s: RoundState): string {
   const c = calcUnits(d).find((u) => u.ref.key === key)!;
   const t = replayTimer(c.ref.timer);
-  const rem = remainingMs(t, Date.now());
+  const rem = s.timeUp ? 0 : remainingMs(t, Date.now());
   const k = esc(key);
+  const lock = blockerOf(d, key) ? ' disabled' : '';
   return `<div class="timerbar"><span class="tm num" data-timer="${k}">${fmtMs(rem)}</span>
     <span class="note">${!t.started ? '未開始' : t.running ? '計測中' : s.timeUp ? 'タイムアップ' : '一時停止中'}</span>
-    <button class="btn pri" data-act="timer" data-u="${k}" data-t="start" ${t.started ? 'disabled' : ''}>7分スタート</button>
+    <button class="btn pri" data-act="timer" data-u="${k}" data-t="start" ${t.started ? 'disabled' : ''}${lock}>7分スタート</button>
     <details class="trouble" ${t.started && !t.running && !s.timeUp ? 'open' : ''}><summary>トラブル時</summary>
       <button class="btn warn" data-act="timer" data-u="${k}" data-t="pause" ${t.running ? '' : 'disabled'}>一時停止</button>
       <button class="btn warn" data-act="timer" data-u="${k}" data-t="resume" ${t.started && !t.running && !s.timeUp ? '' : 'disabled'}>再開</button>
       <button class="btn" data-act="timer" data-u="${k}" data-t="timeup" ${t.started && !s.timeUp ? '' : 'disabled'}>タイムアップにする</button></details></div>`;
+}
+
+/** 3R・SF のプレイ順（開始前のみ入れ替え可。問題番号はこの順に連結） */
+function orderRow(d: AppData, stage: Stage): string {
+  const us = calcUnits(d).filter((u) => u.ref.stage === stage);
+  if (us.length < 2) return '';
+  const started = us.some((u) => u.ref.events.length);
+  return `<div class="row" style="margin-top:10px"><span>プレイ順（問題番号はこの順に続きます）:</span>${us.map((u, i) => `<span class="ord">${i + 1}. ${esc(u.ref.label)} <button class="btn" data-act="ord-unit" data-u="${esc(u.ref.key)}" data-d="-1" ${i === 0 || started ? 'disabled' : ''}>↑</button><button class="btn" data-act="ord-unit" data-u="${esc(u.ref.key)}" data-d="1" ${i === us.length - 1 || started ? 'disabled' : ''}>↓</button></span>`).join('')}</div>`;
 }
 
 // ---------- 各段階 ----------
@@ -224,7 +235,7 @@ export function stageView(d: AppData, tab: Tab, rehearsal: boolean): string {
     const us = calcUnits(d).filter((u) => u.ref.stage === 'r3');
     if (!us.length) return courseView(d);
     const key = selectedKey(d, 'r3')!;
-    return unitTabs(d, 'r3') + pressPanel(d, key, rehearsal) + redo('r3', us.some((u) => u.ref.events.length), 'コース選択に戻る（3R未開始のみ）');
+    return unitTabs(d, 'r3') + pressPanel(d, key, rehearsal) + orderRow(d, 'r3') + redo('r3', us.some((u) => u.ref.events.length), 'コース選択に戻る（3R未開始のみ）');
   }
   if (stage === 'exr') return exrView(d, rehearsal);
   const us = calcUnits(d).filter((u) => u.ref.stage === stage);
@@ -241,7 +252,7 @@ export function stageView(d: AppData, tab: Tab, rehearsal: boolean): string {
     extra = `<details class="panel" style="margin-top:14px"><summary><b>席の入れ替え</b></summary><div class="row" style="margin-top:8px"><select id="swa">${opts}</select> ⇄ <select id="swb">${opts}</select>
       <button class="btn" data-act="swap-unit" ${locked ? 'disabled title="開始済みのため入れ替え不可"' : ''}>入れ替える</button></div></details>`;
   }
-  return unitTabs(d, stage) + pressPanel(d, key, rehearsal) + extra + redo(stage, us.some((u) => u.ref.events.length), 'やり直す（未開始のみ）');
+  return unitTabs(d, stage) + pressPanel(d, key, rehearsal) + (stage === 'sf' ? orderRow(d, 'sf') : '') + extra + redo(stage, us.some((u) => u.ref.events.length), 'やり直す（未開始のみ）');
 }
 
 // ---------- 操作 ----------
@@ -252,6 +263,7 @@ export function stageAct(d: AppData, act: string, el: HTMLElement): StageResult 
   const u = el.dataset.u;
   const ev = (e: Parameters<typeof uDispatch>[2]) => ({ data: uDispatch(d, u!, e) });
   switch (act) {
+    case 'ord-unit': return { data: moveUnit(d, u!, Number(el.dataset.d) as -1 | 1) };
     case 'unit-sel': return { data: { ...d, ui: { ...d.ui, unit: { ...(d.ui.unit ?? {}), [el.dataset.stage!]: u! } } } };
     case 'ans': return ev({ type: el.dataset.ev as 'correct' | 'wrong', playerId: el.dataset.id! });
     case 'through': return ev({ type: 'through' });

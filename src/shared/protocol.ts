@@ -6,7 +6,6 @@ export type PlateKey = 'red' | 'blue' | 'yellow' | 'green';
 export interface DisplaySeat {
   seatNo: number;
   displayName: string;
-  affiliation: string;
   plate: PlateKey | null;
   status: 'play' | 'win' | 'out';
   o: number;
@@ -34,13 +33,13 @@ export interface DisplayRound {
 /** 3R コース選択の状態 */
 export interface DisplayCourse {
   capacity: number; chosenCount: number; total: number;
-  nextChooser: { displayName: string; affiliation: string } | null;
-  courses: { id: 'A' | 'B' | 'C'; name: string; remaining: number; members: { displayName: string; affiliation: string }[] }[];
+  nextChooser: { displayName: string } | null;
+  courses: { id: 'A' | 'B' | 'C'; name: string; remaining: number; members: { displayName: string }[] }[];
 }
-export interface DisplayExr1 { finalized: boolean; advancers: { displayName: string; affiliation: string }[] }
+export interface DisplayExr1 { finalized: boolean; advancers: { displayName: string }[] }
 export interface IntroRow { rank: number; displayName: string; plate: PlateKey }
 
-export interface DisplayR1Row { rank: number; displayName: string; affiliation: string; plate: PlateKey }
+export interface DisplayR1Row { rank: number; displayName: string; plate: PlateKey }
 
 export interface DisplayPayload {
   v: 1;

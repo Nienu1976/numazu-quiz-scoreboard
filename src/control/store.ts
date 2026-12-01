@@ -200,10 +200,34 @@ function withEvents(d: AppData, key: string, events: Event[], timer?: TimerEvent
   if (m) return { ...d, r2Events: d.r2Events.map((e, i) => (i === Number(m[1]) ? events : e)) };
   return { ...d, units: d.units.map((u) => (u.id === key ? { ...u, events, timer: timer ?? u.timer } : u)) };
 }
-/** イベント追加。エンジンが状態を変えない（無効）入力は記録しない（Undoが空振りしないように） */
+/** プレイ順で前のユニットがまだ確定していなければ、そのユニット（入力不可の理由）。問題番号の重複を防ぐ */
+export function blockerOf(d: AppData, key: string): PressRef | null {
+  const refs = calcUnits(d);
+  const i = refs.findIndex((u) => u.ref.key === key);
+  if (i <= 0) return null;
+  return refs.slice(0, i).find((u) => !u.state.finalized)?.ref ?? null;
+}
+
+/** 3R・SF のプレイ順入れ替え（同じ段階の中。その段階のどれも未開始のときだけ） */
+export function moveUnit(d: AppData, key: string, dir: -1 | 1): AppData {
+  const u = d.units.find((x) => x.id === key);
+  if (!u) return d;
+  const st = stageOfKind(u.kind);
+  const same = d.units.filter((x) => stageOfKind(x.kind) === st);
+  if (same.some((x) => x.events.length)) return d;
+  const j = same.findIndex((x) => x.id === key) + dir;
+  if (j < 0 || j >= same.length) return d;
+  const order = same.map((x) => x.id);
+  [order[j - dir], order[j]] = [order[j], order[j - dir]];
+  const sorted = order.map((id) => same.find((x) => x.id === id)!);
+  let n = 0;
+  return { ...d, units: d.units.map((x) => (stageOfKind(x.kind) === st ? sorted[n++] : x)) };
+}
+
+/** イベント追加。エンジンが状態を変えない（無効）入力は記録しない（Undoが空振りしないように）。前のユニットが未確定なら受け付けない */
 export function uDispatch(d: AppData, key: string, ev: Event): AppData {
   const c = unitCalc(d, key);
-  if (!c) return d;
+  if (!c || blockerOf(d, key)) return d;
   const next = dispatch(c.init, c.ref.events, ev);
   return next === c.ref.events ? d : withEvents(d, key, next);
 }
@@ -218,6 +242,8 @@ export function canUnfinalizeUnit(d: AppData, key: string): boolean {
   if (!me) return false;
   const idx = order.indexOf(me.stage);
   if (pressRefs(d).some((r) => order.indexOf(r.stage) > idx)) return false;
+  const refs = pressRefs(d);
+  if (refs.slice(refs.findIndex((r) => r.key === key) + 1).some((r) => r.events.length)) return false; // プレイ順で後のユニットが始まっていたら番号がずれる
   if (idx === 0 && d.courseEvents.length) return false;
   if (idx <= 1 && d.exr1Events.length) return false;
   return true;
@@ -229,7 +255,7 @@ export function uUnfinalize(d: AppData, key: string): AppData {
 /** SF タイマー操作（Undo対象外。イベント列とは別保存） */
 export function uTimer(d: AppData, key: string, te: TimerEvent): AppData {
   const c = unitCalc(d, key);
-  return c ? withEvents(d, key, c.ref.events, [...c.ref.timer, te]) : d;
+  return c && !blockerOf(d, key) ? withEvents(d, key, c.ref.events, [...c.ref.timer, te]) : d;
 }
 
 // ---- 2R 互換API（添字で呼ぶ） ----

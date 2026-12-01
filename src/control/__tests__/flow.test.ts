@@ -52,3 +52,57 @@ describe('任意対象者のサドンデス', () => {
     expect(s.phase).toBe('main');
   });
 });
+
+import { blockerOf, moveUnit, uDispatch, uState } from '../store';
+import { buildPayload } from '../payload';
+import { autoRunKey } from '../rehearsal';
+import { courseDispatch, courseState, create3R } from '../flow';
+
+describe('プレイ順・入力ロック・問題番号', () => {
+  const to3R = () => {
+    const rng = seeded(5);
+    let d: AppData = addPlayers(emptyData(), dummyPlayers(60, rng));
+    for (let i = 0; i < 60 && !d.units.some((u) => u.kind.startsWith('3R')); i++) {
+      const n = autoAdvance(d, rng);
+      if (n === d) break;
+      d = n;
+    }
+    return { d, rng };
+  };
+  it('前のユニットが確定するまで次は入力できない', () => {
+    const { d } = to3R();
+    const [a, b] = d.units;
+    expect(blockerOf(d, a.id)).toBeNull();
+    expect(blockerOf(d, b.id)?.key).toBe(a.id);
+    const tryIt = uDispatch(d, b.id, { type: 'through' });
+    expect(tryIt).toBe(d);
+  });
+  it('3Rのプレイ順を入れ替えると問題番号は新しい順で連結され、重複しない', () => {
+    const { d: d0, rng } = to3R();
+    let d = moveUnit(d0, '3R-C', -1);
+    d = moveUnit(d, '3R-C', -1);
+    expect(d.units.map((u) => u.id).slice(0, 3)).toEqual(['3R-C', '3R-A', '3R-B']);
+    const ranges: [number, number][] = [];
+    for (const id of ['3R-C', '3R-A', '3R-B']) {
+      d = autoRunKey(d, id, rng);
+      d = uDispatch(d, id, { type: 'finalize' });
+      const s = uState(d, id)!;
+      ranges.push([s.questionBase, s.questionBase + s.questionCount + (s.sd?.questionCount ?? 0)]);
+    }
+    for (let i = 1; i < ranges.length; i++) expect(ranges[i][0]).toBe(ranges[i - 1][1]);
+    // 開始後は入れ替え不可
+    expect(moveUnit(d, '3R-A', 1)).toBe(d);
+  });
+  it('表示画面へ送る状態に所属・本名が含まれない／SFのタイムアップ後はタイマーが止まる', () => {
+    const rng = seeded(9);
+    let d: AppData = addPlayers(emptyData(), dummyPlayers(60, rng));
+    for (let i = 0; i < 80; i++) { const n = autoAdvance(d, rng); if (n === d) break; d = n; if (d.units.some((u) => u.kind === 'SF')) break; }
+    d = { ...d, ui: { ...d.ui, tab: 'sf' } };
+    d = uDispatch(d, 'SF-1', { type: 'timeUp' });
+    const j = buildPayload(d);
+    expect(j.round!.timer).toMatchObject({ running: false, timeUp: true, remainingMs: 0 });
+    expect(JSON.stringify(j)).not.toMatch(/affiliation|リハ太郎|rehearsal\d+@/);
+    d = { ...d, ui: { ...d.ui, tab: 'r1' } };
+    expect(JSON.stringify(buildPayload(d))).not.toMatch(/affiliation/);
+  });
+});

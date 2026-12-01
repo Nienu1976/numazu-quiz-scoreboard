@@ -4,7 +4,7 @@ import type { DisplayPayload } from '../protocol';
 
 type R2 = NonNullable<DisplayPayload['r2']>;
 const seat = (n: number, o = 0, x = 0, status: 'play' | 'win' | 'out' = 'play', winOrder: number | null = null, isHolder = false) =>
-  ({ seatNo: n, displayName: `p${n}`, affiliation: '', plate: 'green' as const, status, o, x, winOrder, isHolder });
+  ({ seatNo: n, displayName: `p${n}`, plate: 'green' as const, status, o, x, winOrder, isHolder });
 const r2 = (seats: R2['seats'], phase: R2['phase'] = 'main', g = 0): R2 => ({
   groupIndex: g, groupCount: 2, label: '', phase, seatsToWin: 6, winCount: 0, questionCount: 0, seats, sdPlayers: [], finalRanking: null,
 });

@@ -390,7 +390,7 @@ setInterval(() => {
     const c = calcUnits(data).find((u) => u.ref.key === key);
     if (!c) return;
     const t = replayTimer(c.ref.timer);
-    const rem = remainingMs(t, Date.now());
+    const rem = c.state.timeUp ? 0 : remainingMs(t, Date.now());
     el.textContent = `${Math.floor(rem / 60000)}:${String(Math.floor((rem % 60000) / 1000)).padStart(2, '0')}`;
     if (t.started && rem === 0 && !c.state.timeUp && c.state.phase === 'main') setWithCues(uDispatch(data, key, { type: 'timeUp' }));
   });
