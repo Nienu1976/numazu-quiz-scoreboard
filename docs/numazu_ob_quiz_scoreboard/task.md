@@ -69,6 +69,7 @@
 ## 4. 運用準備
 - [~] 当日操作マニュアル（初見向け） — ops-writer（ops_checklist.md 初版: 準備・1R/2R手順・トラブル対応。3R以降は実装後に追記。未実機検証）
 - [ ] GAS 設定手順書 — ops-writer
+- [x] 規約テンプレート（プライバシーポリシー・参加規約・PDF） — ops-writer（templates/。［　］は主催者記入。法的助言ではない）
 - [x] トラブル対応表（投影されない・PC再起動時の復旧等） — ops-writer（ops_checklist.md §3）
 - [ ] 本番機でのリハーサル — 統括
 
