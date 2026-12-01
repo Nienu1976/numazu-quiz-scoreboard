@@ -46,22 +46,23 @@ describe('SF 得点・判定', () => {
 });
 
 describe('SF 時間切れ §9.3', () => {
-  it('タイムアップ後の押し込み分は1回だけ有効（N7）', () => {
-    const s = replay(i, [ok('B'), tu, late('A'), late('C')]);
+  it('最後の1問モード: timeUp 後も1問が終わるまで受け付け、終わったら停止（A12）', () => {
+    const s = replay(i, [ok('B'), tu, late('A'), late('C'), th]);
     expect(seat(s, 'A').score).toBe(1);
-    expect(seat(s, 'C').score).toBe(0); // 2回目は無効
+    expect(seat(s, 'C').score).toBe(0); // 最後の問題が終わった後は無効
+    expect(s.inputClosed).toBe(true);
   });
-  it('タイムアップ後は押し込み分以外の入力を受け付けない（R-04）', () => {
-    const s = replay(i, [tu, ok('A'), ok('B'), ng('C')]);
-    expect([seat(s, 'A').score, seat(s, 'B').score, seat(s, 'C').score]).toEqual([1, 0, 0]);
-    expect(replay(i, [tu]).timeUp).toBe(true);
+  it('timeUp 後の誤答でも問題が終わる（wrongEndsQuestion=true）', () => {
+    const s = replay(i, [tu, ng('A'), ok('B')]);
+    expect([seat(s, 'A').score, seat(s, 'B').score]).toEqual([-1, 0]);
+  });
+  it('wrongEndsQuestion=false なら timeUp 後も×では止まらず、○かスルーで止まる', () => {
+    const j = init('SF', ids, { config: { wrongEndsQuestion: false } });
+    const s = replay(j, [tu, ng('A'), ok('B'), ok('C')]);
+    expect([seat(s, 'A').score, seat(s, 'B').score, seat(s, 'C').score]).toEqual([-1, 1, 0]);
   });
   it('時間切れ前の通常入力は何回でも', () => {
     expect(seat(replay(i, rep(5, ok('A'))), 'A').score).toBe(5);
-  });
-  it('設定で押し込み分を無効にできる', () => {
-    const j = init('SF', ids, { config: { sfLateAnswer: false } });
-    expect(seat(replay(j, [tu, late('A')]), 'A').score).toBe(0);
   });
   it('例: 7:02に正解 → ○入力後に判定確定', () => {
     const s = replay(i, [ok('B'), tu, late('A'), abort]);

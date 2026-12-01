@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { init as initHelper, ok, ng, th, abort, sdStart, seat, replay } from './helpers';
 import { initExR1, replayScore, exr1Result } from '../scoreRound';
+import { DEFAULT_CONFIG } from '../config';
 import type { Event } from '../types';
 
 /** 点数分布 [[点,人数],...] から ExR1 を作る */
@@ -15,33 +16,25 @@ const dist = (d: [number, number][]) => {
   return replayScore(initExR1(entries), evs);
 };
 
-describe('ExR phase1 §8.1 ボーダー同点除外', () => {
-  it('要件の例: 10点2, 9点7, 8点6 → 9点以上の9人', () => {
+describe('ExR phase1 §8.1 常に上位12人（正解数→1R順位）', () => {
+  it('要件の例（10点2, 9点7, 8点6）: 同点は1R順位で並べ、ちょうど12人', () => {
     const r = exr1Result(dist([[10, 2], [9, 7], [8, 6], [7, 33]]));
-    expect(r.advancers).toHaveLength(9);
-    expect(r.advancers).toEqual(['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9']);
-    expect(r.needPhase2).toBe(true);
+    expect(r.advancers).toHaveLength(12);
+    expect(r.advancers.slice(0, 2)).toEqual(['p1', 'p2']);
+    expect(r.advancers[11]).toBe('p12'); // 8点の先頭3人(1R順位順)まで
   });
-  it('ちょうど12人: 10点4, 9点8, 8点3', () => {
-    expect(exr1Result(dist([[10, 4], [9, 8], [8, 3]])).advancers).toHaveLength(12);
+  it('1R順位の高い人が同点で先に進出する', () => {
+    const es = ['a', 'b', 'c'].map((id, i) => ({ playerId: id, entryNo: i + 1, r1Rank: [30, 2, 9][i] }));
+    const s = replayScore(initExR1(es), es.map((e) => ({ type: 'setScore', playerId: e.playerId, score: 8 }) as Event));
+    expect(exr1Result(s, { ...DEFAULT_CONFIG, exrCapacity: 2 }).advancers).toEqual(['b', 'c']);
   });
-  it('先頭超過: 10点13, 9点5 → 0人 → phase2なし・全員復活(0人)', () => {
-    const r = exr1Result(dist([[10, 13], [9, 5]]));
-    expect(r.advancers).toHaveLength(0);
-    expect(r.direct).toBe(true);
+  it('対象が12人以下なら全員進出', () => {
+    expect(exr1Result(dist([[5, 7]])).advancers).toHaveLength(7);
   });
-  it('少数: 10点1, 9点1, 8点20 → 2人、phase2を行わず全員復活 (A8)', () => {
-    const r = exr1Result(dist([[10, 1], [9, 1], [8, 20]]));
-    expect(r.advancers).toEqual(['p1', 'p2']);
-    expect(r.direct).toBe(true);
-    expect(r.needPhase2).toBe(false);
-  });
-  it('3人以上なら phase2 を行う', () => {
-    expect(exr1Result(dist([[10, 3], [9, 20]])).needPhase2).toBe(true);
-  });
-  it('点数の再入力で結果が変わる／未入力者は対象外', () => {
-    const s = dist([[10, 2]]);
-    expect(exr1Result(s).advancers).toHaveLength(2);
+  it('欠席者・未入力者は対象外', () => {
+    const es = [{ playerId: 'a', entryNo: 1 }, { playerId: 'b', entryNo: 2, absent: true }, { playerId: 'c', entryNo: 3 }];
+    const s = replayScore(initExR1(es), [{ type: 'setScore', playerId: 'a', score: 3 }, { type: 'setScore', playerId: 'b', score: 9 }]);
+    expect(exr1Result(s).advancers).toEqual(['a']);
   });
 });
 

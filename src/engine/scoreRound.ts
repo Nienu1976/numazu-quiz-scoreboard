@@ -3,7 +3,13 @@ import { plateOf } from './ranking';
 import type { EngineConfig, Event, Plate } from './types';
 
 /** 1R / ExR phase1 のようなペーパー（点数手入力）ラウンド。rules_spec §5, §8.1 */
-export interface ScoreEntry { playerId: string; entryNo: number; absent?: boolean }
+export interface ScoreEntry {
+  playerId: string; entryNo: number; absent?: boolean;
+  /** ExR1: 1R順位（同点時の決め手）。未指定なら entryNo */
+  r1Rank?: number;
+  /** 1R同点の決め手【A14 要確認】: [前半得点, 第1連答, …] 大きいほど上位。未入力はスキップ */
+  tieKeys?: number[];
+}
 export interface ScoreRoundInit { kind: '1R' | 'ExR1'; entries: ScoreEntry[]; maxScore: number }
 export interface ScoreRoundState {
   init: ScoreRoundInit;
@@ -59,8 +65,16 @@ export interface Ranked {
 /** 点数降順。同点は手動並べ替え → 受付番号小さい順 (A14)。全順序（重複なし） */
 export function rank1R(s: ScoreRoundState): Ranked {
   const list = active(s).filter((e) => s.scores[e.playerId] !== undefined);
+  const tk = (a: ScoreEntry, b: ScoreEntry) => {
+    for (let i = 0; i < Math.max(a.tieKeys?.length ?? 0, b.tieKeys?.length ?? 0); i++) {
+      const x = a.tieKeys?.[i], y = b.tieKeys?.[i];
+      if (x !== undefined && y !== undefined && x !== y) return y - x;
+    }
+    return 0;
+  };
   const sorted = [...list].sort((a, b) =>
     s.scores[b.playerId] - s.scores[a.playerId] ||
+    tk(a, b) ||
     (s.tieOrder[a.playerId] ?? Infinity) - (s.tieOrder[b.playerId] ?? Infinity) ||
     a.entryNo - b.entryNo);
   const ranks: Ranked['ranks'] = {};
@@ -77,19 +91,10 @@ export function rank1R(s: ScoreRoundState): Ranked {
   return { order: sorted.map((e) => e.playerId), ranks, plates, boundaryTies, tieBlocks };
 }
 
-/** ExR phase1 進出判定（ボーダー同点は全員進出不可）§8.1 */
+/** ExR phase1 進出判定【確定 A8】: (正解数 降順, 1R順位 昇順) で常に上位 exrCapacity 人 */
 export function exr1Result(s: ScoreRoundState, cfg: EngineConfig = DEFAULT_CONFIG) {
-  const groups = new Map<number, string[]>();
-  for (const e of active(s)) {
-    const sc = s.scores[e.playerId];
-    if (sc === undefined) continue;
-    groups.set(sc, [...(groups.get(sc) ?? []), e.playerId]);
-  }
-  const advancers: string[] = [];
-  for (const sc of [...groups.keys()].sort((a, b) => b - a)) {
-    const g = groups.get(sc)!;
-    if (advancers.length + g.length <= cfg.exrCapacity) advancers.push(...g); else break;
-  }
-  const direct = advancers.length <= cfg.exrDirectAdvanceMax; // A8: phase2 を行わず全員復活
-  return { advancers, direct, needPhase2: !direct };
+  const list = active(s).filter((e) => s.scores[e.playerId] !== undefined);
+  const ranked = [...list].sort((a, b) =>
+    s.scores[b.playerId] - s.scores[a.playerId] || (a.r1Rank ?? a.entryNo) - (b.r1Rank ?? b.entryNo));
+  return { advancers: ranked.slice(0, cfg.exrCapacity).map((e) => e.playerId), order: ranked.map((e) => e.playerId) };
 }

@@ -25,12 +25,12 @@ describe('csv', () => {
 });
 
 describe('store / 2R', () => {
-  it('蛇腹で組分け・席順は1R順位順・保存復元', () => {
+  it('mod5で組分け・席順は1R順位順・保存復元', () => {
     let d = makeGroups(mk(60), 5);
     expect(d.groups!.map((g) => g.length)).toEqual([12, 12, 12, 12, 12]);
     expect(d.groups![0][0]).toBe('p1');
     expect(d.groups![4][0]).toBe('p5');
-    expect(d.groups![4][1]).toBe('p6'); // 6位は5組
+    expect(d.groups![0][1]).toBe('p6'); // 6位は1組（mod 5）
     const g0 = d.groups![0];
     d = r2Dispatch(d, 0, { type: 'correct', playerId: g0[11] });
     expect(r2State(d, 0)!.seats[11].o).toBe(1);

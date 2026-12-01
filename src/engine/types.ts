@@ -79,14 +79,20 @@ export interface RoundState {
   currentEnvelope: string | null;
   questionWrongBy: string[];
   timeUp: boolean; // SF
-  lateAnswerUsed: boolean; // SF 押し込み分を使ったか
+  inputClosed: boolean; // SF: タイムアップ後、最後の1問が終わって入力停止
+  /** 通し問題番号: このユニット開始時点で消費済みの問題数（ペーパー100問を含む） */
+  questionBase: number;
 }
 
 export interface EngineConfig {
   /** N1: 誤答で問題が終わるか */
   wrongEndsQuestion: boolean;
-  /** A1: 問題数上限（null=なし） */
+  /** 問題数上限の一括上書き（null=ラウンド別の既定 maxQuestionsByKind を使う） */
   maxQuestions: number | null;
+  /** A1 確定: ラウンド別の問題数上限（null=なし） */
+  maxQuestionsByKind: Partial<Record<PressKind, number | null>>;
+  /** F: 60問で打ち切らず、決着まで読み切る（要確認） */
+  fReadToEnd: boolean;
   /** A9: SD上限問題数 = 対象者数 + sdMaxOffset */
   sdMaxOffset: number;
   /** N2: 在席者数 ≤ 残り枠で自動勝ち抜け */
@@ -106,12 +112,8 @@ export interface EngineConfig {
   sevenBySevenTarget: number;
   /** N6: SFの得点がマイナスになるか */
   sfAllowNegative: boolean;
-  /** N7: SFタイムアップ前に押された解答を1回分有効にするか */
-  sfLateAnswer: boolean;
   /** ExR 進出定員 */
   exrCapacity: number;
-  /** A8: 進出者がこの人数以下なら phase2 を行わず全員復活 */
-  exrDirectAdvanceMax: number;
   /** 3R コース定員 (A3) */
   courseCapacity: number;
 }

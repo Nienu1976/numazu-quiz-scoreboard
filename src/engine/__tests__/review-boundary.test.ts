@@ -170,17 +170,16 @@ describe('1R / ExR1 追加境界', () => {
     ]);
     expect(rank1R(s).order).toEqual(['A', 'B', 'C', 'D']);
   });
-  it('ExR1: 先頭グループがちょうど定員（10点12人）→ 12人', () => {
+  it('ExR1: 10点12人・9点2人 → 12人', () => {
     const ex = Array.from({ length: 14 }, (_, i) => ({ playerId: `P${i}`, entryNo: i }));
     const s = replayScore(initExR1(ex), ex.map((e, i) => ({ type: 'setScore', playerId: e.playerId, score: i < 12 ? 10 : 9 }) as Event));
     expect(exr1Result(s).advancers).toHaveLength(12);
   });
-  it('ExR1: 3人ちょうどなら phase2 を行う、欠席者は数えない', () => {
+  it('ExR1: 欠席者は数えない（定員3）', () => {
     const ex = Array.from({ length: 5 }, (_, i) => ({ playerId: `P${i}`, entryNo: i, absent: i === 4 }));
     const s = replayScore(initExR1(ex), ex.map((e, i) => ({ type: 'setScore', playerId: e.playerId, score: 10 - i }) as Event));
     const r = exr1Result(s, mergeConfig({ exrCapacity: 3 }));
     expect(r.advancers).toEqual(['P0', 'P1', 'P2']);
-    expect(r.needPhase2).toBe(true);
   });
 });
 

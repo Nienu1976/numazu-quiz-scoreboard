@@ -9,15 +9,24 @@ export function plateOf(rank: number): Plate {
 }
 export const PLATE_INITIAL_O: Record<Plate, number> = { red: 3, blue: 2, yellow: 1, green: 0 };
 
-/** 蛇腹式の組分け。順位順の配列を groups 組へ。戻り値は組ごとの配列（組内は順位順）。 */
-export function snakeGroups<T>(orderedByRank: T[], groups: number): T[][] {
+/** 2R組分け【確定 A2】: 組 = ((1R順位 − 1) mod n) + 1。順位順の配列を n 組へ（組内は順位順） */
+export function modGroups<T>(orderedByRank: T[], groups: number): T[][] {
   const res: T[][] = Array.from({ length: groups }, () => []);
-  orderedByRank.forEach((item, i) => {
-    const cycle = Math.floor(i / groups);
-    const pos = i % groups;
-    res[cycle % 2 === 0 ? pos : groups - 1 - pos].push(item);
-  });
+  orderedByRank.forEach((item, i) => res[i % groups].push(item));
   return res;
+}
+
+/**
+ * SF組分け【確定 A4】: 3R抜け順→1R順位で 1〜12番、ExR復活2人を 13・14番（ExR抜け順→1R順位）。
+ * 奇数番=1組、偶数番=2組。groups は [1組, 2組]（各組は番号順）。
+ */
+export interface SfCandidate { playerId: string; winOrder: number; r1Rank: number }
+export function sfGroups(r3: SfCandidate[], exr: SfCandidate[]) {
+  const by = (a: SfCandidate, b: SfCandidate) => a.winOrder - b.winOrder || a.r1Rank - b.r1Rank;
+  const numbered = [...[...r3].sort(by), ...[...exr].sort(by)].map((c) => c.playerId); // 配列index+1 が番号
+  const groups: string[][] = [[], []];
+  numbered.forEach((id, i) => groups[i % 2].push(id)); // 番号 odd(=index even) → 1組
+  return { numbered, groups };
 }
 
 export function compareKeys(a: number[], b: number[]): number {

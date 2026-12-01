@@ -1,6 +1,6 @@
 // 操作画面の状態。保存するのは「参加者＋全イベント列」だけ。表示用の状態は毎回エンジンで再計算する。
 import {
-  apply, createRound, init1R, replay, replayScore, rank1R, canFinalize, snakeGroups,
+  apply, createRound, init1R, replay, replayScore, rank1R, canFinalize, modGroups,
   PLATE_INITIAL_O, undo, unfinalize, dispatch, dispatchScore,
   type Event, type RoundInit, type RoundState, type ScoreRoundState,
 } from '../engine';
@@ -91,7 +91,7 @@ export function makeGroups(d: AppData, groupCount: number): AppData {
   const s = r1State(d);
   if (!s.finalized) return d;
   const order = rank1R(s).order;
-  const groups = snakeGroups(order, Math.max(1, Math.min(groupCount, order.length || 1)));
+  const groups = modGroups(order, Math.max(1, Math.min(groupCount, order.length || 1)));
   return { ...d, groupCount, groups, r2Events: groups.map(() => []) };
 }
 export const resetGroups = (d: AppData): AppData => ({ ...d, groups: null, r2Events: [] });

@@ -4,6 +4,8 @@ import type { EngineConfig } from './types';
 export const DEFAULT_CONFIG: EngineConfig = {
   wrongEndsQuestion: true,
   maxQuestions: null,
+  maxQuestionsByKind: { '2R': 40, '3R-A': 50, '3R-B': 50, '3R-C': 50, ExR2: 30, F: 60 },
+  fReadToEnd: false,
   sdMaxOffset: 1,
   autoAdvance: true,
   r2InitialHolder: false,
@@ -14,9 +16,7 @@ export const DEFAULT_CONFIG: EngineConfig = {
   sevenBySevenWin: 'product',
   sevenBySevenTarget: 49,
   sfAllowNegative: true,
-  sfLateAnswer: true,
   exrCapacity: 12,
-  exrDirectAdvanceMax: 2,
   courseCapacity: 10,
 };
 

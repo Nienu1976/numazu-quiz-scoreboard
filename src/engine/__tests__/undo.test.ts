@@ -32,8 +32,8 @@ describe('Undo / 確定', () => {
   });
   it('暫定値は全て設定値として存在する', () => {
     for (const k of ['wrongEndsQuestion', 'maxQuestions', 'sdMaxOffset', 'autoAdvance', 'r2InitialHolder',
-      'r2BonusKeepsHolder', 'r2WrongByHolderClears', 'sevenBySevenWin', 'sfAllowNegative', 'sfLateAnswer',
-      'exrCapacity', 'exrDirectAdvanceMax', 'courseCapacity']) expect(DEFAULT_CONFIG).toHaveProperty(k);
+      'r2BonusKeepsHolder', 'r2WrongByHolderClears', 'sevenBySevenWin', 'sfAllowNegative', 'maxQuestionsByKind', 'fReadToEnd',
+      'exrCapacity', 'courseCapacity']) expect(DEFAULT_CONFIG).toHaveProperty(k);
   });
   it('autoAdvance=false なら在席≤残り枠でも自動勝ち抜けしない', () => {
     const j = init('3R-A', ['A', 'B'], { seatsToWin: 2, config: { autoAdvance: false } });

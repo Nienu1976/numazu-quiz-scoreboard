@@ -3,7 +3,8 @@ import type { EngineConfig, Event } from './types';
 
 /** 3R コース選択（rules_spec §7.1）: 1R順位の高い順に選ぶ。定員到達コースは選べない。 */
 export interface CourseInit {
-  players: { playerId: string; r1Rank: number }[];
+  /** r2WinOrder: 2Rでの勝ち抜け順（1抜け=1）。選ぶ順 = (r2WinOrder, 1R順位) */
+  players: { playerId: string; r1Rank: number; r2WinOrder?: number }[];
   courses: string[]; // ['A','B','C']
   config?: Partial<EngineConfig>;
 }
@@ -16,7 +17,9 @@ export interface CourseState {
 
 export function createCourses(init: CourseInit): CourseState {
   const capacity = init.config?.courseCapacity ?? DEFAULT_CONFIG.courseCapacity;
-  const order = [...init.players].sort((a, b) => a.r1Rank - b.r1Rank).map((p) => p.playerId);
+  const order = [...init.players]
+    .sort((a, b) => (a.r2WinOrder ?? 0) - (b.r2WinOrder ?? 0) || a.r1Rank - b.r1Rank)
+    .map((p) => p.playerId);
   return { init, capacity, order, chosen: {} };
 }
 

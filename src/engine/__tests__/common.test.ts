@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_CONFIG } from '../config';
 import { sdStart, sdApply } from '../sd';
-import { plateOf, snakeGroups } from '../ranking';
+import { plateOf, modGroups, sfGroups } from '../ranking';
 import type { Event } from '../types';
 
 const R1 = { A: 12, B: 5, C: 30 };
@@ -49,16 +49,25 @@ describe('プレート・蛇腹', () => {
     expect([1, 5, 6, 15, 16, 30, 31, 60].map(plateOf)).toEqual(
       ['red', 'red', 'blue', 'blue', 'yellow', 'yellow', 'green', 'green']);
   });
-  it('2R蛇腹: 5組', () => {
-    const g = snakeGroups(Array.from({ length: 60 }, (_, i) => i + 1), 5);
-    expect(g[0].slice(0, 4)).toEqual([1, 10, 11, 20]);
-    expect(g[4].slice(0, 3)).toEqual([5, 6, 15]);
+  it('2R組分け: 組 = (1R順位-1) mod 5 + 1（A2）', () => {
+    const g = modGroups(Array.from({ length: 60 }, (_, i) => i + 1), 5);
+    expect(g[0].slice(0, 4)).toEqual([1, 6, 11, 16]);
+    expect(g[4].slice(0, 3)).toEqual([5, 10, 15]);
     expect(g.every((x) => x.length === 12)).toBe(true);
-    const plateCount = g[0].map(plateOf).filter((p) => p === 'red').length;
-    expect(plateCount).toBe(1);
+    const cnt = (gi: number, plate: string) => g[gi].filter((r) => plateOf(r) === plate).length;
+    for (let gi = 0; gi < 5; gi++) expect([cnt(gi, 'red'), cnt(gi, 'blue'), cnt(gi, 'yellow'), cnt(gi, 'green')]).toEqual([1, 2, 3, 6]);
   });
-  it('SF蛇腹: 2組', () => {
-    const g = snakeGroups([1, 2, 3, 4, 5, 6], 2);
-    expect(g).toEqual([[1, 4, 5], [2, 3, 6]]);
+  it('SF組分け: 3R抜け順→1R順位で1〜12番、ExR2人が13・14番、奇数=1組/偶数=2組（A4）', () => {
+    const r3 = Array.from({ length: 12 }, (_, i) => ({ playerId: `c${i}`, winOrder: (i % 4) + 1, r1Rank: 100 - i }));
+    const exr = [{ playerId: 'x2', winOrder: 2, r1Rank: 1 }, { playerId: 'x1', winOrder: 1, r1Rank: 50 }];
+    const r = sfGroups(r3, exr);
+    expect(r.numbered).toHaveLength(14);
+    expect(r.numbered.slice(0, 3)).toEqual(['c8', 'c4', 'c0']); // 1抜け3人を1R順位順(100-i が小さい順=i大きい順)
+    expect(r.numbered.slice(12)).toEqual(['x1', 'x2']);
+    expect(r.groups[0]).toHaveLength(7);
+    expect(r.groups[0][0]).toBe(r.numbered[0]);
+    expect(r.groups[1][0]).toBe(r.numbered[1]);
+    expect(r.groups[0][6]).toBe('x1'); // 13番 → 1組
+    expect(r.groups[1][6]).toBe('x2'); // 14番 → 2組
   });
 });

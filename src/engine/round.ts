@@ -38,6 +38,8 @@ export interface RoundInit {
   config?: Partial<EngineConfig>;
   seatsToWin?: number;
   envelopes?: { id: string; questionNo: number; initial: string }[];
+  /** 通し問題番号の起点（このユニットの前までに消費した問題数）。既定=ペーパー100問 */
+  questionBase?: number;
 }
 
 export function createRound(init: RoundInit): RoundState {
@@ -55,7 +57,8 @@ export function createRound(init: RoundInit): RoundState {
     finalRanking: null, finalized: false, lastAction: '',
     holder: config.r2InitialHolder && init.kind === '2R'
       ? seats.filter((x) => x.o > 0).sort((a, b) => a.r1Rank - b.r1Rank)[0]?.playerId ?? null : null,
-    correctHistory: [], currentEnvelope: null, questionWrongBy: [], timeUp: false, lateAnswerUsed: false,
+    correctHistory: [], currentEnvelope: null, questionWrongBy: [], timeUp: false, inputClosed: false,
+    questionBase: init.questionBase ?? QUESTION_BASE_PAPER,
     envelopes: (init.envelopes ?? []).map((e): Envelope => ({ ...e, used: false })),
   };
   settle(s); // §3.3 開始時点の欠員・自動勝ち抜け
@@ -64,6 +67,22 @@ export function createRound(init: RoundInit): RoundState {
 
 export function replay(init: RoundInit, events: Event[]): RoundState {
   return events.reduce(apply, createRound(init));
+}
+
+export const QUESTION_BASE_PAPER = 100;
+
+/** 通し問題番号: いま出題中（または次に出す）問題の番号（表示・操作画面用） */
+export function currentQuestionNo(s: RoundState): number {
+  return s.questionBase + s.questionCount + (s.sd?.questionCount ?? 0) + 1;
+}
+/** このユニットで消費した問題数（SD含む） */
+export const questionsUsed = (s: RoundState): number => s.questionCount + (s.sd?.questionCount ?? 0);
+/** 次のユニットの起点: 直前のユニットの終了時点の通し番号 */
+export const questionBaseAfter = (s: RoundState): number => s.questionBase + questionsUsed(s);
+
+function limitOf(s: RoundState): number | null {
+  if (s.kind === 'F' && s.config.fReadToEnd) return null;
+  return s.config.maxQuestions ?? s.config.maxQuestionsByKind[s.kind] ?? null;
 }
 
 const seatOf = (s: RoundState, id: string) => s.seats.find((x) => x.playerId === id);
@@ -103,6 +122,7 @@ function endQuestion(s: RoundState) {
   }
   s.questionWrongBy = [];
   s.currentEnvelope = null;
+  if (s.kind === 'SF' && s.timeUp) s.inputClosed = true; // 最後の1問モード (A12)
 }
 
 /** ○×後などの共通判定: 枠充足 → 自動勝ち抜け → 問題数上限 */
@@ -115,7 +135,7 @@ function settle(s: RoundState, questionEnded = false) {
     play.forEach((p) => markWin(s, p));
     return finish(s);
   }
-  const max = s.config.maxQuestions;
+  const max = limitOf(s);
   if (questionEnded && max !== null && s.questionCount >= max) doAbort(s);
 }
 
@@ -197,6 +217,7 @@ function step(s: RoundState, ev: Event): boolean {
   }
   if (ev.type === 'selectEnvelope') return stepEnvelope(s, ev.envelopeId);
   if (ev.type === 'through') {
+    if (s.inputClosed) return false;
     if (s.kind === '2R' && s.config.r2ThroughClears) s.holder = null;
     endQuestion(s);
     s.lastAction = 'スルー';
@@ -237,11 +258,7 @@ function stepAnswer(s: RoundState, ev: Extract<Event, { type: 'correct' | 'wrong
   const p = seatOf(s, ev.playerId);
   if (!p || !canAnswer(s, ev.playerId)) return false;
   if (s.questionWrongBy.includes(ev.playerId)) return false; // 同じ問題で誤答した人は再解答できない (R-06)
-  if (s.kind === 'SF' && s.timeUp) {
-    // タイムアップ後は押し込み分の1回だけ有効 (N7)
-    if (!s.config.sfLateAnswer || s.lateAnswerUsed) return false;
-    s.lateAnswerUsed = true;
-  }
+  if (s.inputClosed) return false;
   const ok = ev.type === 'correct';
   if (ok) onCorrect(s, p); else onWrong(s, p);
   s.lastAction = `${p.playerId} ${ok ? '○' : '×'}`;
