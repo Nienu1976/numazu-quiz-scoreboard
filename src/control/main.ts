@@ -99,7 +99,7 @@ function render() {
   const tabBtn = (t: Tab, label: string, dis = false) =>
     `<button data-act="tab" data-tab="${t}" aria-selected="${data.ui.tab === t}" ${dis ? 'disabled' : ''}>${label}</button>`;
   app.innerHTML = `
-  <header class="top"><h1>沼東OB例会 操作画面</h1>
+  <header class="top"><h1>宏大杯 操作画面</h1>
     <nav class="tabs">${tabBtn('players', '参加者')}${tabBtn('r1', '1R 点数入力')}${tabBtn('r2', '2R 早押し', !fin)}</nav>
     <div class="sp"></div><button class="btn pri" data-act="project" title="外部ディスプレイに表示画面を全画面で開きます">投影開始</button><span class="meta" id="projmsg"></span><div class="hbtns">
       <button class="hb" data-act="bk-export" title="参加者と全操作を1つのファイルに保存">バックアップ書き出し</button>

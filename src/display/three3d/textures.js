@@ -134,23 +134,20 @@ function drawFit(ctx, text, x, y, maxW, size, minSize) {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     const maxNameW = w - 52;
-    let fontSize = 86;
+    let fontSize = 120;
     ctx.font = `400 ${fontSize}px "Dela Gothic One", "Hiragino Kaku Gothic ProN", sans-serif`;
     while (ctx.measureText(player.n).width > maxNameW && fontSize > 42) {
       fontSize -= 4;
       ctx.font = `400 ${fontSize}px "Dela Gothic One", "Hiragino Kaku Gothic ProN", sans-serif`;
     }
-    ctx.fillText(player.n, 26, 224);
-
-    // 所属（左）＋ リーチバッジ（右、名前を隠さない位置）
-    ctx.fillStyle = '#474035';
-    drawFit(ctx, String(player.k || ""), 28, 286, 250, 38, 22);
+    ctx.fillText(player.n, 26, 262);
+    // 所属は表示しない（主催者回答）。名前を主役にする
 
     if (isReach && !isWin) {
       const rw = 204;
       const rh = 54;
       const rx = w - rw - 24;
-      const ry = 242;
+      const ry = 322;
       ctx.fillStyle = PALETTE.reach;
       ctx.fillRect(rx, ry, rw, rh);
       ctx.lineWidth = 6;
@@ -212,16 +209,13 @@ function drawFit(ctx, text, x, y, maxW, size, minSize) {
     ctx.fillStyle = PALETTE.kinari;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    let fontSize = 72;
+    let fontSize = 88;
     ctx.font = `400 ${fontSize}px "Dela Gothic One", sans-serif`;
     while (ctx.measureText(player.n).width > w - 60 && fontSize > 38) {
       fontSize -= 4;
       ctx.font = `400 ${fontSize}px "Dela Gothic One", sans-serif`;
     }
-    ctx.fillText(player.n, w / 2, 132);
-
-    ctx.fillStyle = 'rgba(233, 223, 198, 0.85)';
-    drawFit(ctx, String(player.k || ""), w / 2, 206, w - 60, 38, 22);
+    ctx.fillText(player.n, w / 2, 160);
 
     // 大きな「失格」枠
     const boxW = 300;
