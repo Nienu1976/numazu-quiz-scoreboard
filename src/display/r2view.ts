@@ -4,6 +4,7 @@ import './three3d/textures.js';
 import './three3d/models.js';
 import * as THREE from 'three';
 import { gsap as G } from 'gsap';
+import { createChampion } from './champion';
 import type { DisplayCue, DisplayPayload, DisplayRound, PlateKey } from '../shared/protocol';
 
 type R2 = NonNullable<DisplayPayload['r2']>;
@@ -15,7 +16,7 @@ const LOSE = 2;
 const PLATE_C: Record<PlateKey, string> = { red: 'r', blue: 'b', yellow: 'y', green: 'g' };
 const pad = (i: number) => String(i + 1).padStart(2, '0');
 
-interface P { kind?: string; score: number; cc: number; w: number; rest: number; sd: boolean; sdDim: boolean; n: string; k: string; c: string; o: number; x: number; st: 'play' | 'win' | 'out'; rank: number; holder: boolean }
+interface P { champRank?: number; kind?: string; score: number; cc: number; w: number; rest: number; sd: boolean; sdDim: boolean; n: string; k: string; c: string; o: number; x: number; st: 'play' | 'win' | 'out'; rank: number; holder: boolean }
 
 export interface R2View {
   /** cues が無ければ状態だけで即時反映（演出なし）。ある場合のみ、その演出を再生する */
@@ -108,7 +109,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
       }
     }
     if (tag) {
-      const key = `${p.kind ?? ''}|${p.o}|${p.x}|${p.st}|${p.rank}|${p.score}|${p.cc}|${p.w}|${p.rest}`;
+      const key = `${p.kind ?? ''}|${p.champRank ?? 0}|${p.o}|${p.x}|${p.st}|${p.rank}|${p.score}|${p.cc}|${p.w}|${p.rest}`;
       if (rig.lastTagKey !== key) {
         HT.drawScoreTag(rig.tagCanvas, { ...p, c: p.cc, kind: p.kind === '2R' ? undefined : p.kind }, LOSE);
         rig.tagTex.needsUpdate = true;
@@ -259,8 +260,14 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     }));
   }
 
-  interface Model { kind: string; label: string; phase: R2['phase']; sdRemaining?: number; seatsToWin: number; winCount: number; seats: P[]; questionNo: number }
+  interface Model { champ?: { order: number[]; step: number }; kind: string; label: string; phase: R2['phase']; sdRemaining?: number; seatsToWin: number; winCount: number; seats: P[]; questionNo: number }
   const REST_SCALE = (n: number, kind: string) => (kind === 'F' && n <= 4 ? 1.4 : 1);
+  const champ = createChampion({
+    scene, stage, rigs: () => rigs, lite: () => lite,
+    setRank: (seat, rank) => { if (S[seat]) { S[seat]!.champRank = rank; syncTex(seat, false, true); } },
+    flipTag: (seat) => flipTag(seat),
+  });
+  let champKey = '';
   function applyCore(m: Model, cues?: DisplayCue[]) {
     hud.label.textContent = '宏大杯　' + (m.phase === 'sd' ? `${m.label}　サドンデス${m.sdRemaining !== undefined ? `　残り${m.sdRemaining}問` : ''}` : m.phase === 'needSD' ? `${m.label}　同点・サドンデス待ち` : m.label);
     hud.label.dataset.group = m.label;
@@ -272,8 +279,21 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     const sameLayout = rigs.length === m.seats.length && S.length === m.seats.length && curKind === m.kind;
     S = m.seats;
     curKind = m.kind;
-    doneNow = m.phase === 'done';
-    if (!sameLayout) buildRigs(m.seats.length, scale);
+    doneNow = m.phase === 'done' && !m.champ; // 優勝演出中は「終了」帯を出さない
+    if (!sameLayout || (champ.active() && !m.champ)) buildRigs(m.seats.length, scale);
+    if (champ.active() && !m.champ) champ.clear();
+    if (m.champ) {
+      // 優勝演出（F）。決着の cue のときだけ ①〜⑤、champNext のときだけ ⑥⑦ を再生。それ以外は静止レイアウトで即時反映
+      flash.style.visibility = 'hidden';
+      S.forEach((_, i) => { syncTex(i, true, false); syncMast(i); });
+      const info = { order: m.champ.order, names: S.map((p) => p.n), label: m.label };
+      const key = `${m.label}|${m.champ.order.join(',')}`;
+      const cs = (cues ?? []).find((c) => c.kind === 'champNext');
+      if (cs && champ.active() && champKey === key) champ.playStep(info, m.champ.step);
+      else if (cues?.length && !cs && !champ.active() && fontsReady) { champKey = key; champ.playIntro(info); S.forEach((_, i) => { if (i !== info.order[0]) syncTex(i, false, true); }); }
+      else { champKey = key; champ.show(info, m.champ.step); }
+      return;
+    }
     const list = (cues ?? []).filter((c) => c.seat === undefined || c.seat < S.length);
     if (!list.length || !fontsReady) { renderAll(); return; }
 
@@ -334,7 +354,10 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
       n: s.displayName, k: '', c: s.plate ? PLATE_C[s.plate] : 'g',
       o: s.o, x: s.x, st: s.status, rank: s.winOrder ?? 0, holder: false, score: s.score, cc: s.c, w: s.w, rest: s.rest,
     }));
-    applyCore({ kind: r.kind, label: r.label, phase: r.phase, sdRemaining: r.sdRemaining, seatsToWin: r.seatsToWin, winCount: r.winCount, seats, questionNo: r.questionNo }, cues);
+    const winner = r.seats.findIndex((s) => s.status === 'win');
+    const order = (r.finalRanking ?? []).map((no) => r.seats.findIndex((s) => s.seatNo === no)).filter((i) => i >= 0);
+    const isChamp = r.kind === 'F' && r.phase === 'done' && winner >= 0 && order.length === r.seats.length && order[0] === winner;
+    applyCore({ kind: r.kind, label: r.label, phase: r.phase, sdRemaining: r.sdRemaining, seatsToWin: r.seatsToWin, winCount: r.winCount, seats, questionNo: r.questionNo, ...(isChamp ? { champ: { order, step: r.champStep ?? 0 } } : {}) }, cues);
   }
 
   /* ---- 描画ループ ---- */
@@ -352,6 +375,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
       const pulse = 1.0 + 0.024 * (0.5 + 0.5 * Math.sin(now * 0.006));
       rigs.forEach((r) => { if (r.reachHaloGroup.visible) r.reachHaloGroup.scale.set(pulse, pulse, 1); });
     }
+    champ.tick(now, dt);
     renderer.render(scene, camera);
     rafId = requestAnimationFrame(tick);
   }

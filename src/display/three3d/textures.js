@@ -93,11 +93,13 @@ function drawFit(ctx, text, x, y, maxW, size, minSize) {
 
     // 上部金属プレート帯
     const bandH = 112;
-    ctx.fillStyle = plate.bg;
+    // 決勝(F)の優勝者は帯が赤に変わる
+    const champ = isWin && player.kind === 'F';
+    ctx.fillStyle = champ ? PALETTE.aka : plate.bg;
     ctx.fillRect(0, 0, w, bandH);
 
     // 席番号（港の番号標識風ステンシル）
-    ctx.fillStyle = plate.fg;
+    ctx.fillStyle = champ ? PALETTE.shiro : plate.fg;
     ctx.font = '900 84px "Big Shoulders Stencil Display", Impact, sans-serif';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
@@ -249,6 +251,21 @@ function drawFit(ctx, text, x, y, maxW, size, minSize) {
 
   /** 3R-A / 3R-B / ExR2 / F 用の黒板面（受信した値をそのまま描く） */
   function drawRoundTag(ctx, w, h, p) {
+    if (p.kind === 'F' && (p.st === 'win' || p.champRank)) {
+      // 優勝演出: 優勝（赤）/ 準優勝 / 3位 / 4位
+      const label = p.st === 'win' ? '優勝' : p.champRank === 2 ? '準優勝' : p.champRank + '位';
+      ctx.fillStyle = p.st === 'win' ? PALETTE.aka : PALETTE.koku;
+      ctx.fillRect(0, 0, w, h);
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = '#000000';
+      ctx.strokeRect(4, 4, w - 8, h - 8);
+      ctx.fillStyle = PALETTE.shiro;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `400 ${label.length > 2 ? 110 : 150}px "Dela Gothic One", sans-serif`;
+      ctx.fillText(label, w / 2, h / 2 + 6);
+      return;
+    }
     ctx.fillStyle = PALETTE.koku;
     ctx.fillRect(0, 0, w, h);
     ctx.lineWidth = 8;
@@ -334,7 +351,7 @@ function drawFit(ctx, text, x, y, maxW, size, minSize) {
     const w = canvas.width;
     const h = canvas.height;
     const isWin = player.st === 'win';
-    if (player.kind && !isWin) { drawRoundTag(ctx, w, h, player); return; }
+    if (player.kind && (!isWin || player.kind === 'F')) { drawRoundTag(ctx, w, h, player); return; }
 
     if (isWin) {
       ctx.fillStyle = PALETTE.aka;

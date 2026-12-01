@@ -6,6 +6,7 @@ import { canAnswer, canFinalize, rank1R, remainingMs, replayTimer } from '../eng
 import { CHANNEL_NAME, type ChannelMessage, type DisplayCue } from '../shared/protocol';
 import { buildCues, buildRoundCues } from '../shared/cues';
 import { introPayload, introSync, mountIntro } from './intro';
+import { championPatch, champSync, mountChampion } from './champion';
 import { decodeCsvBytes, parseCsv, rowsToPlayers } from './csv';
 import { importGformCsv } from '../shared/gformImport';
 import { getMode, setMode } from './mode';
@@ -32,7 +33,7 @@ const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '
 
 function broadcast(cues?: DisplayCue[]) {
   const ip = introPayload(data); // 1R結果発表中は発表の表示データを優先（演出は intro.ts が別に送る）
-  ch.postMessage({ type: 'state', payload: ip ?? buildPayload(data), ...(!ip && cues?.length ? { cues } : {}) } satisfies ChannelMessage);
+  ch.postMessage({ type: 'state', payload: ip ?? championPatch(buildPayload(data)), ...(!ip && cues?.length ? { cues } : {}) } satisfies ChannelMessage);
 }
 ch.onmessage = (e: MessageEvent<ChannelMessage>) => { if (e.data.type === 'hello') broadcast(); };
 
@@ -48,6 +49,7 @@ function set(next: AppData, cues?: DisplayCue[], snap?: string) {
   saveData(data);
   render();
   introSync();
+  champSync();
   broadcast(cues);
   if (snap) {
     saveSnapshot(snap, data).then(() => { backupMsg = ''; if (snapOpen) void refreshSnaps(); })
@@ -402,3 +404,4 @@ setInterval(() => {
   });
 }, 500);
 mountIntro({ getData: () => data, post: (m) => ch.postMessage(m) });
+mountChampion({ getData: () => data, post: (m) => ch.postMessage(m) });

@@ -23,6 +23,8 @@ export interface DisplayRound {
   seatsToWin: number; winCount: number; questionCount: number; questionNo: number;
   seats: DisplayRoundSeat[];
   sdPlayers: number[]; finalRanking: number[] | null;
+  /** F の優勝演出の段（0=優勝発表の待機, 1=準優勝以下, 2=出航）。操作画面の「次へ」で進む */
+  champStep?: number;
   /** サドンデス中の残り問題数（SD中のみ） */
   sdRemaining?: number;
   /** 3R-C: 封筒（問題番号＋冒頭1単語）。used=出題済み、current=いま出題中 */
@@ -85,7 +87,8 @@ export type CueKind =
   | 'groupEnd'  // 組終了の帯
   | 'roulette'  // 3R コース選択: ルーレット演出を流す（中身は表示側）
   | 'timeUp'    // SF タイムアップ
-  | 'introNext'; // 1R結果発表を1段進める（step = 進んだ先の段）
+  | 'introNext' // 1R結果発表を1段進める（step = 進んだ先の段）
+  | 'champNext'; // 優勝演出を1段進める（step: 1=準優勝以下, 2=出航）
 export interface DisplayCue { id: string; group: number; kind: CueKind; seat?: number; step?: number }
 
 /**
