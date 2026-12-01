@@ -141,7 +141,7 @@ function timerPanel(d: AppData, key: string, s: RoundState): string {
   return `<div class="timerbar"><span class="tm num" data-timer="${k}">${fmtMs(rem)}</span>
     <span class="note">${!t.started ? '未開始' : t.running ? '計測中' : s.timeUp ? 'タイムアップ' : '一時停止中'}</span>
     <button class="btn pri" data-act="timer" data-u="${k}" data-t="start" ${t.started ? 'disabled' : ''}>7分スタート</button>
-    <details class="trouble"><summary>トラブル時</summary>
+    <details class="trouble" ${t.started && !t.running && !s.timeUp ? 'open' : ''}><summary>トラブル時</summary>
       <button class="btn warn" data-act="timer" data-u="${k}" data-t="pause" ${t.running ? '' : 'disabled'}>一時停止</button>
       <button class="btn warn" data-act="timer" data-u="${k}" data-t="resume" ${t.started && !t.running && !s.timeUp ? '' : 'disabled'}>再開</button>
       <button class="btn" data-act="timer" data-u="${k}" data-t="timeup" ${t.started && !s.timeUp ? '' : 'disabled'}>タイムアップにする</button></details></div>`;
