@@ -5,6 +5,7 @@ import './three3d/models.js';
 import * as THREE from 'three';
 import { gsap as G } from 'gsap';
 import { createChampion } from './champion';
+import { clockTower } from './three3d/models_extra';
 import type { DisplayCue, DisplayPayload, DisplayRound, PlateKey } from '../shared/protocol';
 
 type R2 = NonNullable<DisplayPayload['r2']>;
@@ -74,14 +75,15 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
 
   function buildRigs(n: number, scale = 1) {
     rigs.forEach((r) => scene.remove(r.root));
-    const rows = Math.ceil(n / 6);
+    const perMax = curKind === 'SF' ? 7 : 6;
+    const rows = Math.ceil(n / perMax);
     rigs = S.map((p, i) => {
       const rig = HM.createCardRig(shared, p, i, LOSE);
-      const per = Math.min(6, Math.ceil(n / rows)); // 行ごとの枚数を均等に
+      const per = Math.min(perMax, Math.ceil(n / rows)); // 行ごとの枚数を均等に
       const row = Math.floor(i / per);
       const inRow = Math.min(per, n - row * per);
       const col = i % per;
-      rig.root.position.set((col - (inRow - 1) / 2) * 1.98 * scale, rows === 1 ? -0.6 : row === 0 ? 0.85 : -2.05, 0);
+      rig.root.position.set((col - (inRow - 1) / 2) * 1.98 * scale, rows === 1 ? (curKind === 'SF' ? -1.3 : -0.6) : row === 0 ? 0.85 : -2.05, 0);
       rig.root.scale.setScalar(scale);
       scene.add(rig.root);
       return rig;
@@ -144,7 +146,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
   function immediate(i: number) {
     const p = S[i]!, rig = rigs[i];
     G.killTweensOf([rig.motionGroup.position, rig.motionGroup.scale, rig.flipGroup.rotation, rig.tagPivot.rotation, rig.seaMesh.scale, rig.popMesh.position, rig.popMesh.scale]);
-    rig.motionGroup.position.set(0, p.st === 'out' ? -0.18 : 0, 0);
+    rig.motionGroup.position.set(0, p.st === 'out' ? -0.18 : 0, restZ(i));
     rig.motionGroup.scale.set(1, 1, 1);
     rig.flipGroup.rotation.set(0, p.st === 'out' ? Math.PI : 0, 0);
     rig.tagPivot.rotation.set(0, 0, 0);
@@ -260,14 +262,28 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     }));
   }
 
-  interface Model { champ?: { order: number[]; step: number }; kind: string; label: string; phase: R2['phase']; sdRemaining?: number; seatsToWin: number; winCount: number; seats: P[]; questionNo: number }
-  const REST_SCALE = (n: number, kind: string) => (kind === 'F' && n <= 4 ? 1.4 : 1);
+  interface Model { timeUp?: boolean; champ?: { order: number[]; step: number }; kind: string; label: string; phase: R2['phase']; sdRemaining?: number; seatsToWin: number; winCount: number; seats: P[]; questionNo: number }
+  const REST_SCALE = (n: number, kind: string) => (kind === 'F' && n <= 4 ? 1.4 : kind === 'SF' ? 0.85 : 1);
   const champ = createChampion({
     scene, stage, rigs: () => rigs, lite: () => lite,
     setRank: (seat, rank) => { if (S[seat]) { S[seat]!.champRank = rank; syncTex(seat, false, true); } },
     flipTag: (seat) => flipTag(seat),
   });
   let champKey = '';
+  let tower: ReturnType<typeof clockTower> | null = null;
+  const syncExtras = (kind: string, timeUp: boolean) => {
+    if (kind === 'SF' && !tower) { tower = clockTower(); tower.position.set(-5.4, -1.3, -1.4); tower.scale.setScalar(0.65); scene.add(tower); }
+    if (kind !== 'SF' && tower) { scene.remove(tower); tower = null; }
+    tower?.userData.setLamp?.(timeUp);
+  };
+  // F の休み: 札が後ろへ引かれる（名前は読める大きさを保つ）。SF は1行・やや小さめに
+  const restZ = (i: number) => (S[i]?.kind === 'F' && S[i]!.rest > 0 ? -1.3 : 0);
+  const syncRest = (i: number, animate: boolean) => {
+    const rig = rigs[i]; if (!rig || S[i]?.kind !== 'F') return;
+    const z = restZ(i);
+    if (!animate || fast()) rig.motionGroup.position.z = z;
+    else if (rig.motionGroup.position.z !== z) G.to(rig.motionGroup.position, { z, duration: 0.7, ease: 'power2.inOut' });
+  };
   function applyCore(m: Model, cues?: DisplayCue[]) {
     hud.label.textContent = '宏大杯　' + (m.phase === 'sd' ? `${m.label}　サドンデス${m.sdRemaining !== undefined ? `　残り${m.sdRemaining}問` : ''}` : m.phase === 'needSD' ? `${m.label}　同点・サドンデス待ち` : m.label);
     hud.label.dataset.group = m.label;
@@ -281,6 +297,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     curKind = m.kind;
     doneNow = m.phase === 'done' && !m.champ; // 優勝演出中は「終了」帯を出さない
     if (!sameLayout || (champ.active() && !m.champ)) buildRigs(m.seats.length, scale);
+    syncExtras(m.kind, !!m.timeUp);
     if (champ.active() && !m.champ) champ.clear();
     if (m.champ) {
       // 優勝演出（F）。決着の cue のときだけ ①〜⑤、champNext のときだけ ⑥⑦ を再生。それ以外は静止レイアウトで即時反映
@@ -324,7 +341,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
         case 'reach': reachShow(i); break;
         case 'wrong':
           syncTex(i, false, true);
-          if (curKind === '3R-A') popBanner(i, '×　0点に戻る', false);
+          if (curKind === '3R-A') { popBanner(i, '×　0点に戻る', false); if (!fast()) G.timeline().to(rigs[i].motionGroup.position, { y: -0.14, duration: 0.25, ease: 'power2.in' }).to(rigs[i].motionGroup.position, { y: 0, duration: 0.5, ease: 'bounce.out' }); }
           if (!fast()) G.fromTo(rigs[i].motionGroup.position, { x: -0.14 }, { x: 0, duration: 0.45, ease: 'elastic.out(1.4, 0.2)' });
           break;
         case 'lose': sink(i); break;
@@ -340,6 +357,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
           break;
       }
     });
+    S.forEach((_, i) => syncRest(i, true));
     // 演出を持たない席は黒板をそのまま反映
     S.forEach((_, i) => { if (!touched.has(i)) syncTex(i, false, true); });
   }
@@ -357,7 +375,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     const winner = r.seats.findIndex((s) => s.status === 'win');
     const order = (r.finalRanking ?? []).map((no) => r.seats.findIndex((s) => s.seatNo === no)).filter((i) => i >= 0);
     const isChamp = r.kind === 'F' && r.phase === 'done' && winner >= 0 && order.length === r.seats.length && order[0] === winner;
-    applyCore({ kind: r.kind, label: r.label, phase: r.phase, sdRemaining: r.sdRemaining, seatsToWin: r.seatsToWin, winCount: r.winCount, seats, questionNo: r.questionNo, ...(isChamp ? { champ: { order, step: r.champStep ?? 0 } } : {}) }, cues);
+    applyCore({ timeUp: !!r.timer?.timeUp, kind: r.kind, label: r.label, phase: r.phase, sdRemaining: r.sdRemaining, seatsToWin: r.seatsToWin, winCount: r.winCount, seats, questionNo: r.questionNo, ...(isChamp ? { champ: { order, step: r.champStep ?? 0 } } : {}) }, cues);
   }
 
   /* ---- 描画ループ ---- */

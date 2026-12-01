@@ -36,6 +36,7 @@ const RULES: Record<string, { no: string; title: string; rules: [string, string,
   '3R-A': { no: '3R-A', title: '7up-down', rules: [['○＋1', '正解'], ['×→0', '誤答で0に戻る'], ['7点', '勝ち抜け'], ['2×', '失格']] },
   '3R-B': { no: '3R-B', title: '7by7', rules: [['正×誤', '得点'], ['○ 正解P＋1', '初期 0'], ['× 誤答P−1', '初期 7'], ['3', '誤答Pで失格']] },
   ExR2: { no: 'ExR', title: '敗者復活　脱落式筆記　第2部', rules: [['4○', '勝ち抜け'], ['1×', '失格']] },
+  SF: { no: 'SF', title: '準決勝　7分間タイムレース', rules: [['○＋1', '正解'], ['×−1', '誤答'], ['2人', '終了時の上位が勝ち抜け']] },
   F: { no: 'F', title: '決勝　10○2休', rules: [['10○', '優勝'], ['×', '2問休み']] },
   SD: { no: 'SD', title: 'サドンデス', rules: [['1問', '正解で勝ち抜け'], ['1×', '失格']] },
 };
@@ -60,6 +61,7 @@ const PLATE_JA: Record<PlateKey, string> = { red: '赤', blue: '青', yellow: '�
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 function showPlain(html: string) {
+  sfHud();
   introView.el.classList.remove('on');
   roundsView.el.classList.remove('on');
   plain.innerHTML = html;
@@ -69,12 +71,32 @@ function showPlain(html: string) {
   view.setActive(false);
 }
 
+// SF: 残り時間は2DのHUDで最大表示（3Dの時計塔は飾り）
+const sfEl = document.createElement('div');
+sfEl.style.cssText = 'position:absolute;left:50%;top:9cqw;transform:translateX(-50%);z-index:8;display:none;align-items:center;gap:2cqw;background:#1f2b26;border:.25cqw solid #000;padding:.6cqw 3cqw;color:#eef0e6;font:900 8cqw "Big Shoulders Stencil Display",Impact,sans-serif;pointer-events:none';
+stage.appendChild(sfEl);
+let sfTick: number | undefined;
+function sfHud(t?: { started: boolean; running: boolean; timeUp: boolean; remainingMs: number; sentAt: number }) {
+  window.clearInterval(sfTick);
+  if (!t) { sfEl.style.display = 'none'; return; }
+  sfEl.style.display = 'flex';
+  const upd = () => {
+    const rem = Math.max(0, t.remainingMs - (t.running ? Date.now() - t.sentAt : 0));
+    const s = Math.ceil(rem / 1000);
+    const label = t.timeUp || rem === 0 ? '終了' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    const note = t.timeUp ? 'タイムアップ' : t.started && !t.running ? '一時停止中' : '残り';
+    sfEl.innerHTML = `<span style="font:400 1.8cqw 'Dela Gothic One',sans-serif;color:${t.timeUp ? '#c8102e' : '#d8ccad'}">${note}</span><b style="${t.timeUp || rem === 0 ? 'color:#c8102e' : ''}">${label}</b>`;
+  };
+  upd();
+  sfTick = window.setInterval(upd, 250);
+}
+
 const gate = new CueGate();
 
 function onState(p: DisplayPayload, cues?: DisplayCue[]) {
   const d = gate.handle(p, cues);
   if (d.mode === 'ignore') return; // 再生済みの演出の重複受信
-  const R3D = new Set(['3R-A', '3R-B', 'ExR2', 'F']);
+  const R3D = new Set(['3R-A', '3R-B', 'ExR2', 'F', 'SF']);
   if (p.stage === 'round' && p.round && R3D.has(p.round.kind) && !/[?&]flat=1/.test(location.search)) {
     // 札が並ぶ画面は3D（2Rと同じ札・正面カメラ）。?flat=1 で2Dのフォールバック表示
     introView.el.classList.remove('on');
@@ -83,8 +105,10 @@ function onState(p: DisplayPayload, cues?: DisplayCue[]) {
     hd.style.display = '';
     view.setActive(true);
     view.applyRound(p.round, d.mode === 'play' ? d.cues : undefined);
+    sfHud(p.round.kind === 'SF' ? p.round.timer : undefined);
     return;
   }
+  sfHud();
   if ((p.stage === 'round' && p.round) || (p.stage === 'course' && p.course) || (p.stage === 'exr1' && p.exr1)) {
     plain.classList.remove('on');
     hd.style.display = 'none';

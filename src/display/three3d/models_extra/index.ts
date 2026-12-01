@@ -106,5 +106,18 @@ export const pierWithPosts = (): THREE.Group => new THREE.Group();   // 桟橋�
 export const rotatingLighthouse = (): THREE.Group => lighthouse();   // 回転灯台（ルーレット）
 export const tideGauge = (): THREE.Group => new THREE.Group();       // 潮位標（3R-A）
 export const fishBoxShelf = (): THREE.Group => new THREE.Group();    // 魚箱の棚と封筒（3R-C）
-export const clockTower = (): THREE.Group => new THREE.Group();     // 港の時計塔（SF）
+/** 港の時計塔（角型）。userData.setLamp(on) で灯を赤に切り替える（簡易モデル） */
+export function clockTower(): THREE.Group {
+  const g = new THREE.Group();
+  g.add(box(1.3, 2.2, 1.0, 0x5b6475, 0, 1.1));
+  g.add(box(1.5, 1.5, 1.1, 0xe9dfc6, 0, 2.95));
+  g.add(box(1.0, 1.0, 0.05, 0xf6f3ec, 0, 2.95, 0.58));
+  g.add(box(0.08, 0.4, 0.06, 0x141414, 0, 3.05, 0.62));
+  g.add(box(0.3, 0.08, 0.06, 0x141414, 0.1, 2.95, 0.62));
+  g.add(box(1.7, 0.25, 1.2, 0x16325a, 0, 3.85));
+  const lamp = box(0.4, 0.4, 0.4, 0xffe27a, 0, 4.1);
+  g.add(lamp);
+  g.userData.setLamp = (red: boolean) => (lamp.material as THREE.MeshBasicMaterial).color.setHex(red ? 0xc8102e : 0xffe27a);
+  return g;
+}
 export const rope = (): THREE.Group => new THREE.Group();           // ロープ（F の休み）

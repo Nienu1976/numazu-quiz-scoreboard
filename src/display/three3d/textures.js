@@ -305,6 +305,7 @@ function drawFit(ctx, text, x, y, maxW, size, minSize) {
       }
     };
     if (p.kind === '3R-A') { big(String(p.score), 206, '点'); xboxes(2, p.x, 76); }
+    else if (p.kind === 'SF') { big(String(p.score), 206, '点'); }
     else if (p.kind === 'ExR2') { big(String(p.o), 206, '○'); xboxes(1, p.x, 96); }
     else if (p.kind === '3R-B') {
       big(String(p.c * p.w), 170, '点');
