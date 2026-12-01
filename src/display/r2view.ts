@@ -4,8 +4,9 @@ import './three3d/textures.js';
 import './three3d/models.js';
 import * as THREE from 'three';
 import { gsap as G } from 'gsap';
-import type { PlateKey } from '../shared/protocol';
-import { isReach as seatReach, planTransition, type R2 } from './diff';
+import type { DisplayCue, DisplayPayload, PlateKey } from '../shared/protocol';
+
+type R2 = NonNullable<DisplayPayload['r2']>;
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const HT = (window as any).HarborTextures;
@@ -17,7 +18,8 @@ const pad = (i: number) => String(i + 1).padStart(2, '0');
 interface P { n: string; k: string; c: string; o: number; x: number; st: 'play' | 'win' | 'out'; rank: number; holder: boolean }
 
 export interface R2View {
-  apply(r2: R2): void;
+  /** cues が無ければ状態だけで即時反映（演出なし）。ある場合のみ、その演出を再生する */
+  apply(r2: R2, cues?: DisplayCue[]): void;
   resize(): void;
   setActive(on: boolean): void;
 }
@@ -51,7 +53,6 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
   HM.createHarborStage(scene, shared.toonMap);
 
   let S: P[] = [];
-  let prev: R2 | null = null;
   let rigs: any[] = [];
   let doneNow = false;
   let timers: number[] = [];
@@ -249,59 +250,63 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     }));
   }
 
-  function apply(r2: R2) {
+  function apply(r2: R2, cues?: DisplayCue[]) {
     hud.label.textContent = r2.phase === 'sd' ? `${r2.label}　サドンデス` : r2.phase === 'needSD' ? `${r2.label}　同点・サドンデス待ち` : r2.label;
     hud.label.dataset.group = r2.label;
     hud.left.textContent = String(Math.max(0, r2.seatsToWin - r2.winCount));
-    const plan = planTransition(prev, r2);
     // 演出中に次の状態が来たら、前の演出は即座に完了させる
     if (rigs.length) renderAll();
     const sameLayout = rigs.length === r2.seats.length && S.length === r2.seats.length;
     S = toState(r2);
     doneNow = r2.phase === 'done';
     if (!sameLayout) buildRigs(r2.seats.length);
-    prev = r2;
-    if (plan.instant || !fontsReady) { renderAll(); return; }
+    const list = (cues ?? []).filter((c) => c.seat === undefined || c.seat < S.length);
+    if (!list.length || !fontsReady) { renderAll(); return; }
 
     // 状態は即時に新しい値へ。札の表面は先に更新し、黒板だけ演出で遅らせて切り替える
     scene.position.set(0, 0, 0);
     flash.style.visibility = 'hidden';
     S.forEach((_, i) => { syncTex(i, true, false); syncMast(i); });
-    const oldTagKey: Record<number, string> = {};
-    void oldTagKey;
-    const stagger = plan.wins.length > 1;
-    const winIdx = (i: number) => plan.wins.indexOf(i);
+    const has = (kind: string, i: number) => list.some((c) => c.kind === kind && c.seat === i);
+    const wins = list.filter((c) => c.kind === 'win' || c.kind === 'autoWin').map((c) => c.seat!);
+    const hasReal = list.some((c) => c.kind === 'win');
+    const endShowNow = list.some((c) => c.kind === 'groupEnd');
+    const lastWin = wins[wins.length - 1];
     const step = fast() ? 500 : 1900;
     const first = fast() ? 300 : 1500;
-    const lastWin = plan.wins[plan.wins.length - 1];
+    const touched = new Set<number>();
 
-    plan.events.forEach((e) => {
-      const i = e.i;
-      switch (e.type) {
-        case 'o':
-          if (S[i]!.st === 'win') { hop(i); popBanner(i, e.gain === 2 ? '連答 +2' : '+1', e.gain === 2 ? 'ren' : false); }
-          else { flipTag(i); hop(i); if (!plan.events.some((q) => q.type === 'reach' && q.i === i)) popBanner(i, e.gain === 2 ? '連答 +2' : '+1', e.gain === 2 ? 'ren' : false); }
+    list.forEach((c) => {
+      const i = c.seat ?? -1;
+      if (i >= 0) touched.add(i);
+      switch (c.kind) {
+        case 'correct':
+        case 'rentou2': {
+          const pop = () => popBanner(i, c.kind === 'rentou2' ? '連答 +2' : '+1', c.kind === 'rentou2' ? 'ren' : false);
+          if (S[i]!.st === 'win') { hop(i); pop(); }
+          else { flipTag(i); hop(i); if (!has('reach', i)) pop(); }
           break;
+        }
         case 'reach': reachShow(i); break;
-        case 'x':
+        case 'wrong':
           syncTex(i, false, true);
           if (!fast()) G.fromTo(rigs[i].motionGroup.position, { x: -0.14 }, { x: 0, duration: 0.45, ease: 'elastic.out(1.4, 0.2)' });
           break;
-        case 'out': sink(i); break;
-        case 'win': {
-          const final = i === lastWin && plan.endShow;
-          if (stagger && !e.real) {
-            const k = winIdx(i) - (plan.events.some((q) => q.type === 'win' && q.real) ? 1 : 0);
-            timers.push(window.setTimeout(() => { syncTex(i, true, false); winShow(i, final); }, first + k * step));
-          } else winShow(i, final);
+        case 'lose': sink(i); break;
+        case 'win': winShow(i, i === lastWin && endShowNow); break;
+        case 'autoWin': {
+          const k = wins.indexOf(i) - (hasReal ? 1 : 0);
+          timers.push(window.setTimeout(() => { syncTex(i, true, false); winShow(i, i === lastWin && endShowNow); }, first + k * step));
           break;
         }
+        case 'groupEnd':
+          // 勝ち抜けの演出が無いとき（打ち切り・サドンデス決着）だけ、ここで帯を出す
+          if (!wins.length) timers.push(window.setTimeout(endShow, fast() ? 300 : 1200));
+          break;
       }
     });
-    // 勝ち抜けなしで組が終わった場合（打ち切り・サドンデス決着）
-    if (plan.endShow && plan.wins.length === 0) timers.push(window.setTimeout(endShow, fast() ? 300 : 1200));
-    // 即時に黒板へ反映しておく必要がある席（演出を持たない変化）
-    S.forEach((_, i) => { if (!plan.events.some((q) => q.i === i)) syncTex(i, false, true); });
+    // 演出を持たない席は黒板をそのまま反映
+    S.forEach((_, i) => { if (!touched.has(i)) syncTex(i, false, true); });
   }
 
   /* ---- 描画ループ ---- */
@@ -349,8 +354,8 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
   const origApply = apply;
   let fontsRequested = false;
   return {
-    apply(r2: R2) {
-      origApply(r2);
+    apply(r2: R2, cues?: DisplayCue[]) {
+      origApply(r2, cues);
       if (!fontsRequested) { fontsRequested = true; void refreshFonts(); }
       else if (fontsReady) {
         // 名前が増えたときの未読込グリフ対策

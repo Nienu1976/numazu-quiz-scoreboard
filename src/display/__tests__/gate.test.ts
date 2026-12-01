@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import type { DisplayCue, DisplayPayload } from '../../shared/protocol';
+import { CueGate } from '../gate';
+
+const pl = (group: number): DisplayPayload => ({
+  v: 1, at: 0, stage: 'r2',
+  r2: { groupIndex: group, groupCount: 3, label: `第${group + 1}組`, phase: 'main', seatsToWin: 6, winCount: 0, questionCount: 0, seats: [], sdPlayers: [], finalRanking: null },
+});
+const cue = (id: string, group = 0, kind: DisplayCue['kind'] = 'correct', seat = 0): DisplayCue => ({ id, group, kind, seat });
+
+describe('CueGate', () => {
+  it('初回は演出があっても即時反映（再接続・再読込）', () => {
+    expect(new CueGate().handle(pl(0), [cue('a')]).mode).toBe('instant');
+  });
+  it('同じ組で新しい演出は1回だけ再生。同一イベントの二重受信は無視', () => {
+    const g = new CueGate();
+    g.handle(pl(0), undefined);
+    const d1 = g.handle(pl(0), [cue('a'), cue('b', 0, 'reach')]);
+    expect(d1.mode).toBe('play');
+    expect(g.handle(pl(0), [cue('a'), cue('b', 0, 'reach')]).mode).toBe('ignore');
+  });
+  it('一部だけ新しい演出なら新しい分だけ再生', () => {
+    const g = new CueGate();
+    g.handle(pl(0), undefined);
+    g.handle(pl(0), [cue('a')]);
+    const d = g.handle(pl(0), [cue('a'), cue('c')]);
+    expect(d).toEqual({ mode: 'play', cues: [cue('c')] });
+  });
+  it('組切替では演出が出ない（演出が付いていても旧組のものは再生しない）', () => {
+    const g = new CueGate();
+    g.handle(pl(0), undefined);
+    expect(g.handle(pl(1), undefined).mode).toBe('instant');
+    expect(g.handle(pl(0), [cue('x', 0, 'win')]).mode).toBe('instant'); // 切替直後
+    g.handle(pl(0), undefined);
+    expect(g.handle(pl(0), [cue('y', 1, 'win')]).mode).toBe('instant'); // 別の組の演出は捨てる
+  });
+  it('1手戻す（演出なしの状態）は即時反映', () => {
+    const g = new CueGate();
+    g.handle(pl(0), undefined);
+    g.handle(pl(0), [cue('a')]);
+    expect(g.handle(pl(0), undefined).mode).toBe('instant');
+  });
+});

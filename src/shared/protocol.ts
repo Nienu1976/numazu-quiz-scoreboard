@@ -37,4 +37,24 @@ export interface DisplayPayload {
   };
 }
 
-export type ChannelMessage = { type: 'state'; payload: DisplayPayload } | { type: 'hello' };
+/**
+ * 演出イベント。操作画面が「いまの操作1回」に対して明示的に作って送る。表示側は状態の差分から推測しない。
+ * - id は一意。表示側は同じ id を二度再生しない（二重受信・再送対策）。
+ * - seat は r2.seats の添字（0始まり）。group は発生した組。表示側は現在の組と違う演出を捨てる。
+ */
+export type CueKind =
+  | 'correct'   // +1
+  | 'rentou2'   // 連答 +2
+  | 'reach'     // リーチになった（correct/rentou2 と同じ席に付く）
+  | 'wrong'     // ×
+  | 'lose'      // 失格（沈む）
+  | 'win'       // 勝ち抜け（この操作で○を取って勝った）
+  | 'autoWin'   // 残り枠以下で自動勝ち抜け
+  | 'groupEnd'; // 組終了の帯
+export interface DisplayCue { id: string; group: number; kind: CueKind; seat?: number }
+
+/**
+ * state はスナップショット（描画の正）。cues が付いたときだけ演出を再生する。
+ * cues が無い state（1手戻す・組切替・再接続・初回・手動の状態変更）は演出なしで即座に反映する。
+ */
+export type ChannelMessage = { type: 'state'; payload: DisplayPayload; cues?: DisplayCue[] } | { type: 'hello' };

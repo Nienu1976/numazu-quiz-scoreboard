@@ -1,6 +1,7 @@
 import './style.css';
 import { canAnswer, canFinalize, rank1R } from '../engine';
-import { CHANNEL_NAME, type ChannelMessage } from '../shared/protocol';
+import { CHANNEL_NAME, type ChannelMessage, type DisplayCue } from '../shared/protocol';
+import { buildCues } from '../shared/cues';
 import { decodeCsvBytes, parseCsv, rowsToPlayers } from './csv';
 import { buildPayload } from './payload';
 import {
@@ -17,14 +18,21 @@ const PLATE_CLS = { red: 'r', blue: 'b', yellow: 'y', green: 'g' } as const;
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
-function broadcast() { ch.postMessage({ type: 'state', payload: buildPayload(data) } satisfies ChannelMessage); }
+function broadcast(cues?: DisplayCue[]) { ch.postMessage({ type: 'state', payload: buildPayload(data), ...(cues?.length ? { cues } : {}) } satisfies ChannelMessage); }
 ch.onmessage = (e: MessageEvent<ChannelMessage>) => { if (e.data.type === 'hello') broadcast(); };
 
-function set(next: AppData) {
+function set(next: AppData, cues?: DisplayCue[]) {
   data = next;
   saveData(data);
   render();
-  broadcast();
+  broadcast(cues);
+}
+
+// 2Rの「操作1回」だけ、前後のスナップショットから演出イベントを作って一緒に送る（1手戻す・組切替・手動変更では作らない）
+function setWithCues(next: AppData) {
+  const before = buildPayload(data).r2;
+  const after = buildPayload(next).r2;
+  set(next, buildCues(before, after));
 }
 
 // ---------- 投影開始（外部ディスプレイへ全画面） ----------
@@ -225,10 +233,10 @@ app.addEventListener('click', (e) => {
       const p = (id: string) => (document.getElementById(id) as HTMLSelectElement).value.split(',').map(Number) as [number, number];
       return set(swapSeats(data, p('swa'), p('swb')));
     }
-    case 'ans': return set(r2Dispatch(data, gi, { type: el.dataset.ev as 'correct' | 'wrong', playerId: el.dataset.id! }));
-    case 'through': return set(r2Dispatch(data, gi, { type: 'through' }));
-    case 'abort': if (confirm('問題数上限などでこの組を打ち切ります。よろしいですか？')) set(r2Dispatch(data, gi, { type: 'abort' })); return;
-    case 'sd-start': return set(r2Dispatch(data, gi, { type: 'sdStart' }));
+    case 'ans': return setWithCues(r2Dispatch(data, gi, { type: el.dataset.ev as 'correct' | 'wrong', playerId: el.dataset.id! }));
+    case 'through': return setWithCues(r2Dispatch(data, gi, { type: 'through' }));
+    case 'abort': if (confirm('問題数上限などでこの組を打ち切ります。よろしいですか？')) setWithCues(r2Dispatch(data, gi, { type: 'abort' })); return;
+    case 'sd-start': return setWithCues(r2Dispatch(data, gi, { type: 'sdStart' }));
     case 'undo': return set(r2Undo(data, gi));
     case 'finalize': return set(r2Dispatch(data, gi, { type: 'finalize' }));
     case 'unfinalize': return set(r2Unfinalize(data, gi));

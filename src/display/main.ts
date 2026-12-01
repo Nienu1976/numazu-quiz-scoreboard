@@ -1,8 +1,9 @@
 // 表示画面（プロジェクター用）。操作画面から BroadcastChannel で受け取った状態を描画するだけ。
 // 本名・ふりがな・連絡先は型にも存在しないため、ここには届かない。
 import './style.css';
-import { CHANNEL_NAME, type ChannelMessage, type DisplayPayload, type PlateKey } from '../shared/protocol';
+import { CHANNEL_NAME, type ChannelMessage, type DisplayCue, type DisplayPayload, type PlateKey } from '../shared/protocol';
 import { createR2View } from './r2view';
+import { CueGate } from './gate';
 
 const app = document.getElementById('app')!;
 app.innerHTML = `
@@ -39,12 +40,16 @@ function showPlain(html: string) {
   view.setActive(false);
 }
 
-function onState(p: DisplayPayload) {
+const gate = new CueGate();
+
+function onState(p: DisplayPayload, cues?: DisplayCue[]) {
+  const d = gate.handle(p, cues);
+  if (d.mode === 'ignore') return; // 再生済みの演出の重複受信
   if (p.stage === 'r2' && p.r2) {
     plain.classList.remove('on');
     hd.style.display = '';
     view.setActive(true);
-    view.apply(p.r2);
+    view.apply(p.r2, d.mode === 'play' ? d.cues : undefined);
     return;
   }
   if (p.stage === 'r1' && p.r1) {
@@ -59,7 +64,7 @@ function onState(p: DisplayPayload) {
 }
 
 const ch = new BroadcastChannel(CHANNEL_NAME);
-ch.onmessage = (e: MessageEvent<ChannelMessage>) => { if (e.data.type === 'state') onState(e.data.payload); };
+ch.onmessage = (e: MessageEvent<ChannelMessage>) => { if (e.data.type === 'state') onState(e.data.payload, e.data.cues); };
 ch.postMessage({ type: 'hello' } satisfies ChannelMessage); // 操作画面に最新状態の再送を要求
 
 const fsBtn = $('fs');
