@@ -1,46 +1,32 @@
 /**
- * 11. ロープ
- * - F（決勝）の「休み」で札を後ろへ引く表現や係船用。
- * - 低ポリゴンの TubeGeometry + 両端の結び目・金具。始点/終点・たわみを後から変更可能。
+ * 11. ロープ v2（リアル路線：3本撚り立体ロープ・端のほつれ・錆びたシャックル金具）
+ * - 既存の関数名・引数・userData(ropeMesh, setEndpoints)を維持。
  */
 (function (global) {
   'use strict';
 
-  function getToonMap(customMap) {
-    if (customMap) return customMap;
-    const data = new Uint8Array([205, 205, 205, 255, 235, 235, 235, 255, 255, 255, 255, 255]);
-    const tex = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
-    tex.minFilter = THREE.NearestFilter;
-    tex.magFilter = THREE.NearestFilter;
-    tex.generateMipmaps = false;
-    tex.needsUpdate = true;
-    return tex;
-  }
-
-  function makeRopeTexture() {
-    const canvas = document.createElement('canvas');
-    canvas.width = 64;
-    canvas.height = 64;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#d4bc8b';
-    ctx.fillRect(0, 0, 64, 64);
-
-    // 縒り目（斜めストライプ・ベタ塗り）
-    ctx.fillStyle = '#9e8250';
-    for (let i = -64; i < 128; i += 16) {
+  function makeRopeNormalAndColor(quality) {
+    const size = quality === 'high' ? 128 : 64;
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#d8c398';
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = '#a88d5c';
+    for (let i = -size; i < size * 2; i += Math.max(8, size / 6)) {
       ctx.beginPath();
       ctx.moveTo(i, 0);
-      ctx.lineTo(i + 7, 0);
-      ctx.lineTo(i + 7 + 64, 64);
-      ctx.lineTo(i + 64, 64);
+      ctx.lineTo(i + size * 0.10, 0);
+      ctx.lineTo(i + size * 0.10 + size, size);
+      ctx.lineTo(i + size, size);
       ctx.closePath();
       ctx.fill();
     }
-
-    const tex = new THREE.CanvasTexture(canvas);
+    const tex = new THREE.CanvasTexture(c);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(10, 1);
+    tex.repeat.set(12, 1);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
     return tex;
@@ -49,56 +35,116 @@
   /**
    * ロープモデルを生成する
    * @param {Object} [options]
-   * @param {number} [options.length=3.4] 水平長さ
-   * @param {number} [options.radius=0.06] ロープ半径
-   * @param {number} [options.sag=0.35] 中央のたわみ量
-   * @param {THREE.Texture} [options.toonMap] トゥーン用ランプテクスチャ
+   * @param {number} [options.length=3.4]
+   * @param {number} [options.radius=0.06]
+   * @param {number} [options.sag=0.35]
+   * @param {'high'|'low'} [options.quality='high']
    * @returns {THREE.Group}
    */
   function createRope(options) {
     const opts = options || {};
+    const quality = opts.quality === 'low' ? 'low' : 'high';
+    const P = global.HarborPBR;
     const length = opts.length || 3.4;
     const radius = opts.radius || 0.06;
     const initialSag = opts.sag !== undefined ? opts.sag : 0.35;
-    const toonMap = getToonMap(opts.toonMap);
 
     const group = new THREE.Group();
     group.name = 'Rope';
 
-    const ropeTex = makeRopeTexture();
-    const ropeMat = new THREE.MeshToonMaterial({ map: ropeTex, gradientMap: toonMap });
-    const knotMat = new THREE.MeshToonMaterial({ color: 0xb89b66, gradientMap: toonMap });
-    const metalMat = new THREE.MeshToonMaterial({ color: 0x18202c, gradientMap: toonMap });
-    const edgeMat = new THREE.LineBasicMaterial({ color: 0x101010 });
+    const ropeTex = makeRopeNormalAndColor(quality);
+    const ropeMat = new THREE.MeshStandardMaterial({
+      map: ropeTex,
+      roughness: 0.92,
+      metalness: 0.0,
+      envMap: P.getHarborEnvMap(),
+      envMapIntensity: 0.25
+    });
+    const frayMat = new THREE.MeshStandardMaterial({ color: 0xe3d2aa, roughness: 0.95 });
+    const rustMat = P.createRustMaterial(quality);
 
     const startPt = new THREE.Vector3(-length / 2, 0, 0);
     const endPt = new THREE.Vector3(length / 2, 0, 0);
 
-    function buildTubeGeo(p0, p1, sag) {
+    const ropeContainer = new THREE.Group();
+    group.add(ropeContainer);
+
+    // 3本撚りの立体ジオメトリ（high時は3本の螺旋ストランド、low時は1本）
+    function rebuildRopeMeshes(p0, p1, sag) {
+      while (ropeContainer.children.length > 0) {
+        const ch = ropeContainer.children[0];
+        if (ch.geometry) ch.geometry.dispose();
+        ropeContainer.remove(ch);
+      }
+
       const mid = new THREE.Vector3().addVectors(p0, p1).multiplyScalar(0.5);
       mid.y -= sag;
-      const curve = new THREE.CatmullRomCurve3([p0, mid, p1]);
-      return new THREE.TubeGeometry(curve, 16, radius, 6, false);
+      const baseCurve = new THREE.CatmullRomCurve3([p0, mid, p1]);
+
+      if (quality === 'low') {
+        const geo = new THREE.TubeGeometry(baseCurve, 14, radius, 6, false);
+        const mesh = new THREE.Mesh(geo, ropeMat);
+        ropeContainer.add(mesh);
+        return mesh;
+      }
+
+      // 3本撚りストランド
+      const steps = 36;
+      const twists = 14;
+      const strandRadius = radius * 0.52;
+      const orbitRadius = radius * 0.46;
+      let firstMesh = null;
+
+      for (let s = 0; s < 3; s++) {
+        const phase = (s * Math.PI * 2) / 3;
+        const pts = [];
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          const baseP = baseCurve.getPoint(t);
+          const ang = t * Math.PI * 2 * twists + phase;
+          pts.push(new THREE.Vector3(
+            baseP.x,
+            baseP.y + Math.sin(ang) * orbitRadius,
+            baseP.z + Math.cos(ang) * orbitRadius
+          ));
+        }
+        const strandCurve = new THREE.CatmullRomCurve3(pts);
+        const geo = new THREE.TubeGeometry(strandCurve, steps, strandRadius, 6, false);
+        const mesh = new THREE.Mesh(geo, ropeMat);
+        mesh.castShadow = true;
+        ropeContainer.add(mesh);
+        if (!firstMesh) firstMesh = mesh;
+      }
+      return firstMesh;
     }
 
-    const ropeMesh = new THREE.Mesh(buildTubeGeo(startPt, endPt, initialSag), ropeMat);
-    ropeMesh.castShadow = true;
-    group.add(ropeMesh);
+    let primaryMesh = rebuildRopeMeshes(startPt, endPt, initialSag);
 
-    // 両端の結び目と金属シャックル
+    // 両端の結び目・ほつれ房・錆びたシャックル金具
     function createEndHardware() {
       const endG = new THREE.Group();
-      const knotGeo = new THREE.CylinderGeometry(radius * 1.65, radius * 1.65, radius * 2.6, 8);
-      knotGeo.rotateZ(Math.PI / 2);
-      const knot = new THREE.Mesh(knotGeo, knotMat);
-      knot.add(new THREE.LineSegments(new THREE.EdgesGeometry(knotGeo), edgeMat));
-      endG.add(knot);
 
-      const hookGeo = new THREE.BoxGeometry(radius * 2.4, radius * 2.4, radius * 1.4);
-      const hook = new THREE.Mesh(hookGeo, metalMat);
-      hook.position.x = radius * 2.0;
-      hook.add(new THREE.LineSegments(new THREE.EdgesGeometry(hookGeo), edgeMat));
-      endG.add(hook);
+      // 結び目（滑らかなトーラス＋ほつれ房）
+      const knotGeo = P.createChamferedCylinder(radius * 1.55, radius * 1.55, radius * 2.4, 12, radius * 0.35);
+      knotGeo.rotateZ(Math.PI / 2);
+      endG.add(new THREE.Mesh(knotGeo, ropeMat));
+
+      // ほつれ房（3本の細い房）
+      const frayGeo = new THREE.ConeGeometry(radius * 0.45, radius * 2.2, 6);
+      frayGeo.rotateZ(-Math.PI / 2);
+      [-0.03, 0, 0.03].forEach(function (oy, idx) {
+        const fray = new THREE.Mesh(frayGeo, frayMat);
+        fray.position.set(-radius * 1.6, oy, (idx - 1) * 0.02);
+        endG.add(fray);
+      });
+
+      // 錆びたU字シャックル金具
+      const shackleGeo = new THREE.TorusGeometry(radius * 1.6, radius * 0.35, 8, 14, Math.PI * 1.3);
+      shackleGeo.rotateZ(-Math.PI * 0.65);
+      const shackle = new THREE.Mesh(shackleGeo, rustMat);
+      shackle.position.x = radius * 2.1;
+      endG.add(shackle);
+
       return endG;
     }
 
@@ -112,10 +158,10 @@
     group.add(rightEnd);
 
     group.userData = {
-      ropeMesh: ropeMesh,
+      ropeMesh: primaryMesh,
       setEndpoints: function (p0, p1, sag) {
-        ropeMesh.geometry.dispose();
-        ropeMesh.geometry = buildTubeGeo(p0, p1, sag !== undefined ? sag : initialSag);
+        primaryMesh = rebuildRopeMeshes(p0, p1, sag !== undefined ? sag : initialSag);
+        group.userData.ropeMesh = primaryMesh;
         leftEnd.position.copy(p0);
         rightEnd.position.copy(p1);
       }

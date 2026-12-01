@@ -1,18 +1,46 @@
 /**
- * 8. 潮位標（7段）
- * - 3R-A (7up-down) 用の7段はしご型目盛り。
- * - 現在の段数（0〜7）に応じて可動マーカー位置と段の点灯色を切り替え可能。
+ * 8. 潮位標（7段） v2（リアル路線：白と赤の目盛り板・下部の濡れと藻・variant: 'slim' 対応）
+ * - 既存の関数名・引数・userData(rungs, markerGroup, setLevel)を維持。
+ * - 追加要望: variant: 'slim' で札の横に置ける薄型版（幅を約1/4に収める）。
  */
 (function (global) {
   'use strict';
 
-  function getToonMap(customMap) {
-    if (customMap) return customMap;
-    const data = new Uint8Array([205, 205, 205, 255, 235, 235, 235, 255, 255, 255, 255, 255]);
-    const tex = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
-    tex.minFilter = THREE.NearestFilter;
-    tex.magFilter = THREE.NearestFilter;
-    tex.generateMipmaps = false;
+  function makeGaugeBoardTexture(levels, quality) {
+    const w = 128;
+    const h = quality === 'high' ? 1024 : 512;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+
+    ctx.fillStyle = '#f5f0e2';
+    ctx.fillRect(0, 0, w, h);
+
+    // 赤と白の交互目盛り帯
+    const segs = levels * 2;
+    const segH = h / segs;
+    for (let i = 0; i < segs; i++) {
+      ctx.fillStyle = i % 2 === 0 ? '#c81432' : '#f5f0e2';
+      ctx.fillRect(0, i * segH, 34, segH);
+    }
+
+    // 下部の濡れ・藻汚れ
+    const wetY = h * 0.68;
+    ctx.fillStyle = 'rgba(38, 62, 34, 0.35)';
+    ctx.fillRect(0, wetY, w, h - wetY);
+    ctx.fillStyle = 'rgba(18, 28, 22, 0.28)';
+    ctx.fillRect(0, h * 0.80, w, h * 0.20);
+
+    // 目盛り線
+    ctx.fillStyle = '#141414';
+    for (let lv = 1; lv <= levels; lv++) {
+      const y = h - (lv / (levels + 0.5)) * h;
+      ctx.fillRect(0, y - 2, w, 4);
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
     return tex;
   }
@@ -22,9 +50,9 @@
     canvas.width = 64;
     canvas.height = 64;
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#fcfaf5';
+    ctx.fillStyle = '#faf7ef';
     ctx.fillRect(0, 0, 64, 64);
-    ctx.strokeStyle = '#101010';
+    ctx.strokeStyle = '#141414';
     ctx.lineWidth = 5;
     ctx.strokeRect(2, 2, 60, 60);
     ctx.fillStyle = '#101010';
@@ -41,78 +69,102 @@
   /**
    * 潮位標（7段）モデルを生成する
    * @param {Object} [options]
-   * @param {number} [options.levels=7] 段数
-   * @param {number} [options.currentLevel=3] 初期の潮位レベル（0〜levels）
-   * @param {number} [options.width=0.9] 幅
-   * @param {number} [options.height=3.2] 高さ
-   * @param {THREE.Texture} [options.toonMap] トゥーン用ランプテクスチャ
+   * @param {number} [options.levels=7]
+   * @param {number} [options.currentLevel=3]
+   * @param {number} [options.width]
+   * @param {number} [options.height=3.2]
+   * @param {'default'|'slim'} [options.variant='default']
+   * @param {'high'|'low'} [options.quality='high']
    * @returns {THREE.Group}
    */
   function createTideGauge(options) {
     const opts = options || {};
+    const quality = opts.quality === 'low' ? 'low' : 'high';
+    const isSlim = opts.variant === 'slim';
+    const P = global.HarborPBR;
     const levels = opts.levels || 7;
-    const width = opts.width || 0.9;
+    const width = opts.width || (isSlim ? 0.42 : 0.90);
     const height = opts.height || 3.2;
-    const toonMap = getToonMap(opts.toonMap);
+    const bevelSegs = quality === 'high' ? 2 : 1;
 
     const group = new THREE.Group();
     group.name = 'TideGauge';
 
-    const edgeMat = new THREE.LineBasicMaterial({ color: 0x101010 });
-    const railMat = new THREE.MeshToonMaterial({ color: 0x18202c, gradientMap: toonMap });
-    const baseMat = new THREE.MeshToonMaterial({ color: 0x0e2240, gradientMap: toonMap });
+    const rustMat = P.createRustMaterial(quality);
+    const concreteMat = P.createConcreteMaterial(quality, true);
 
-    // 左右の縦柱（はしごフレーム）
-    const railGeo = new THREE.BoxGeometry(0.09, height, 0.12);
-    const railEdgeGeo = new THREE.EdgesGeometry(railGeo);
+    // 背面の白赤目盛り板（下部は濡れて藻が付く）
+    const boardTex = makeGaugeBoardTexture(levels, quality);
+    const boardGeo = P.createRoundedBox(width * (isSlim ? 0.72 : 0.45), height, 0.06, 0.015, bevelSegs);
+    const boardMat = new THREE.MeshStandardMaterial({
+      map: boardTex,
+      roughness: 0.65,
+      metalness: 0.08,
+      envMap: P.getHarborEnvMap(),
+      envMapIntensity: 0.45
+    });
+    const boardMesh = new THREE.Mesh(boardGeo, boardMat);
+    boardMesh.position.set(isSlim ? 0 : -width * 0.22, height / 2, -0.05);
+    group.add(boardMesh);
+
+    // 左右の錆びた鉄骨縦柱（ベベル付き）
+    const railW = isSlim ? 0.05 : 0.085;
+    const railGeo = P.createRoundedBox(railW, height, 0.10, 0.015, 1);
     [-width / 2, width / 2].forEach(function (rx) {
-      const rail = new THREE.Mesh(railGeo, railMat);
+      const rail = new THREE.Mesh(railGeo, rustMat);
       rail.position.set(rx, height / 2, 0);
-      rail.castShadow = true;
-      rail.add(new THREE.LineSegments(railEdgeGeo, edgeMat));
+      rail.castShadow = quality === 'high';
       group.add(rail);
     });
 
-    // ベース台座
-    const footGeo = new THREE.BoxGeometry(width + 0.3, 0.14, 0.28);
-    const foot = new THREE.Mesh(footGeo, baseMat);
+    // ベース台座（濡れたコンクリート）
+    const footGeo = P.createRoundedBox(width + (isSlim ? 0.14 : 0.30), 0.14, 0.24, 0.03, bevelSegs);
+    const foot = new THREE.Mesh(footGeo, concreteMat);
     foot.position.set(0, 0.07, 0);
-    foot.add(new THREE.LineSegments(new THREE.EdgesGeometry(footGeo), edgeMat));
+    foot.receiveShadow = true;
     group.add(foot);
 
     // 7段の横桟と番号札
     const rungs = [];
-    const rungGeo = new THREE.BoxGeometry(width - 0.10, 0.20, 0.08);
-    const rungEdgeGeo = new THREE.EdgesGeometry(rungGeo);
-    const numGeo = new THREE.PlaneGeometry(0.24, 0.24);
+    const rungGeo = P.createRoundedBox(width - railW, 0.18, 0.07, 0.015, 1);
+    const numSz = isSlim ? 0.17 : 0.24;
+    const numGeo = new THREE.PlaneGeometry(numSz, numSz);
 
     const stepH = (height - 0.45) / levels;
     const startY = 0.35;
 
     for (let i = 0; i < levels; i++) {
       const ry = startY + i * stepH;
-      const mat = new THREE.MeshToonMaterial({ color: 0x26354d, gradientMap: toonMap });
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0x26354d,
+        roughness: 0.55,
+        metalness: 0.2
+      });
       const rung = new THREE.Mesh(rungGeo, mat);
-      rung.position.set(0, ry, 0);
-      rung.add(new THREE.LineSegments(rungEdgeGeo, edgeMat));
+      rung.position.set(0, ry, 0.01);
       group.add(rung);
 
-      // 右側の番号プレート（1〜7）
-      const numMat = new THREE.MeshBasicMaterial({ map: makeNumberPlateTex(String(i + 1)) });
+      const numMat = new THREE.MeshStandardMaterial({
+        map: makeNumberPlateTex(String(i + 1)),
+        roughness: 0.88,
+        envMapIntensity: 0.12
+      });
       const numMesh = new THREE.Mesh(numGeo, numMat);
-      numMesh.position.set(width / 2 + 0.19, ry, 0.02);
+      numMesh.position.set(width / 2 + (isSlim ? 0.12 : 0.18), ry, 0.02);
       group.add(numMesh);
 
       rungs.push({ level: i + 1, mesh: rung, mat: mat, y: ry });
     }
 
-    // 現在の潮位を示す可動フロート（赤い矢印スライダー）
+    // 現在の潮位を示す可動フロート
     const markerGroup = new THREE.Group();
-    const markerGeo = new THREE.BoxGeometry(width + 0.16, 0.12, 0.16);
-    const markerMat = new THREE.MeshBasicMaterial({ color: 0xd61434 });
-    const markerBox = new THREE.Mesh(markerGeo, markerMat);
-    markerBox.add(new THREE.LineSegments(new THREE.EdgesGeometry(markerGeo), edgeMat));
-    markerGroup.add(markerBox);
+    const markerGeo = P.createRoundedBox(width + 0.12, 0.11, 0.14, 0.02, 1);
+    const markerMat = new THREE.MeshStandardMaterial({
+      color: 0xd61434,
+      emissive: 0x45040f,
+      roughness: 0.4
+    });
+    markerGroup.add(new THREE.Mesh(markerGeo, markerMat));
     group.add(markerGroup);
 
     function setLevel(lv) {
@@ -121,15 +173,13 @@
         const active = (i + 1) <= clamped;
         if (active) {
           rungs[i].mat.color.set(i + 1 === levels ? 0xd61434 : 0x3ee08f);
+          rungs[i].mat.emissive.set(i + 1 === levels ? 0x3a040d : 0x0c3822);
         } else {
           rungs[i].mat.color.set(0x26354d);
+          rungs[i].mat.emissive.set(0x000000);
         }
       }
-      if (clamped === 0) {
-        markerGroup.position.y = 0.16;
-      } else {
-        markerGroup.position.y = rungs[clamped - 1].y;
-      }
+      markerGroup.position.y = clamped === 0 ? 0.16 : rungs[clamped - 1].y;
     }
 
     setLevel(opts.currentLevel !== undefined ? opts.currentLevel : 3);

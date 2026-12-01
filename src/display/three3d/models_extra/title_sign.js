@@ -1,62 +1,61 @@
 /**
- * 5. 大会名の看板（「宏大杯」）
- * - 番号標識風の白地・赤枠・黒外枠の立体プレート＋背面鉄骨フレーム。
+ * 5. 大会名の看板（「宏大杯」） v2（リアル路線：ホーロー板・ボルト留め・縁の欠けと錆・背面鉄骨）
+ * - 文字面は平坦で明るく、強い反射や影を落とさない設計。
+ * - 既存の関数名・引数・userData(setTitle)を維持。
  */
 (function (global) {
   'use strict';
-
-  function getToonMap(customMap) {
-    if (customMap) return customMap;
-    const data = new Uint8Array([205, 205, 205, 255, 235, 235, 235, 255, 255, 255, 255, 255]);
-    const tex = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
-    tex.minFilter = THREE.NearestFilter;
-    tex.magFilter = THREE.NearestFilter;
-    tex.generateMipmaps = false;
-    tex.needsUpdate = true;
-    return tex;
-  }
 
   function drawSignCanvas(canvas, title, subtitle, badge) {
     const ctx = canvas.getContext('2d');
     const w = canvas.width;
     const h = canvas.height;
 
-    // 白地（生成り寄りの白）
-    ctx.fillStyle = '#fcfaf5';
+    // 明るい白地（文字面の可読性を最優先）
+    ctx.fillStyle = '#faf7ef';
     ctx.fillRect(0, 0, w, h);
 
-    // 外枠（赤）＋内細線（黒）
-    ctx.strokeStyle = '#d61434';
-    ctx.lineWidth = 18;
-    ctx.strokeRect(9, 9, w - 18, h - 18);
+    // ホーローの赤枠
+    ctx.strokeStyle = '#c81432';
+    ctx.lineWidth = Math.round(w * 0.034);
+    ctx.strokeRect(12, 12, w - 24, h - 24);
 
-    ctx.strokeStyle = '#101010';
+    ctx.strokeStyle = '#141414';
     ctx.lineWidth = 4;
-    ctx.strokeRect(22, 22, w - 44, h - 44);
+    ctx.strokeRect(28, 28, w - 56, h - 56);
 
-    // 左端の番号標識風バッジ（指定があれば）
+    // 縁のわずかな欠け・錆表現（文字領域には一切かからない外周のみ）
+    ctx.fillStyle = '#753319';
+    ctx.fillRect(0, 0, 14, 10);
+    ctx.fillRect(w - 18, 0, 18, 8);
+    ctx.fillRect(0, h - 12, 16, 12);
+    ctx.fillRect(w - 14, h - 14, 14, 14);
+    ctx.fillRect(w * 0.35, 0, 12, 6);
+    ctx.fillRect(w * 0.72, h - 6, 14, 6);
+
+    // 番号標識バッジ
     let textCenterX = w * 0.5;
-    let maxTextW = w - 80;
+    let maxTextW = w - 96;
     if (badge) {
-      const bw = 112;
-      const bx = 28;
-      const by = 28;
-      const bh = h - 56;
-      ctx.fillStyle = '#d61434';
+      const bw = Math.round(w * 0.21);
+      const bx = 34;
+      const by = 34;
+      const bh = h - 68;
+      ctx.fillStyle = '#c81432';
       ctx.fillRect(bx, by, bw, bh);
-      ctx.fillStyle = '#fcfaf5';
-      ctx.font = '900 66px "Big Shoulders Stencil Display", Impact, sans-serif';
+      ctx.fillStyle = '#faf7ef';
+      ctx.font = `900 ${Math.round(h * 0.36)}px "Big Shoulders Stencil Display", Impact, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(badge, bx + bw / 2, h / 2 + 4);
 
-      textCenterX = bx + bw + (w - 28 - (bx + bw)) / 2;
-      maxTextW = w - 28 - (bx + bw) - 24;
+      textCenterX = bx + bw + (w - 34 - (bx + bw)) / 2;
+      maxTextW = w - 34 - (bx + bw) - 24;
     }
 
-    // メインタイトル（「宏大杯」等）
+    // メインタイトル（「宏大杯」）
     const main = title || '宏大杯';
-    let fontSize = subtitle ? 74 : 92;
+    let fontSize = subtitle ? Math.round(h * 0.38) : Math.round(h * 0.48);
     ctx.font = `400 ${fontSize}px "Dela Gothic One", sans-serif`;
     while (ctx.measureText(main).width > maxTextW && fontSize > 28) {
       fontSize -= 2;
@@ -67,15 +66,14 @@
     ctx.textBaseline = 'middle';
     ctx.fillText(main, textCenterX, subtitle ? h * 0.42 : h * 0.52);
 
-    // サブタイトル（任意）
     if (subtitle) {
-      let subSize = 26;
+      let subSize = Math.round(h * 0.14);
       ctx.font = `700 ${subSize}px "BIZ UDPGothic", sans-serif`;
       while (ctx.measureText(subtitle).width > maxTextW && subSize > 14) {
         subSize -= 2;
         ctx.font = `700 ${subSize}px "BIZ UDPGothic", sans-serif`;
       }
-      ctx.fillStyle = '#d61434';
+      ctx.fillStyle = '#c81432';
       ctx.fillText(subtitle, textCenterX, h * 0.76);
     }
   }
@@ -83,54 +81,83 @@
   /**
    * 大会名看板モデルを生成する
    * @param {Object} [options]
-   * @param {string} [options.title='宏大杯'] 大会名
-   * @param {string} [options.subtitle=''] サブタイトル
-   * @param {string} [options.badge=''] 左端の番号標識バッジ（例: '01'）
-   * @param {number} [options.width=4.4] 看板の幅
-   * @param {number} [options.height=1.6] 看板の高さ
-   * @param {THREE.Texture} [options.toonMap] トゥーン用ランプテクスチャ
+   * @param {string} [options.title='宏大杯']
+   * @param {string} [options.subtitle='']
+   * @param {string} [options.badge='']
+   * @param {number} [options.width=4.4]
+   * @param {number} [options.height=1.6]
+   * @param {'high'|'low'} [options.quality='high']
    * @returns {THREE.Group}
    */
   function createTitleSign(options) {
     const opts = options || {};
+    const quality = opts.quality === 'low' ? 'low' : 'high';
+    const P = global.HarborPBR;
     const width = opts.width || 4.4;
     const height = opts.height || 1.6;
-    const toonMap = getToonMap(opts.toonMap);
+    const bevelSegs = quality === 'high' ? 3 : 1;
 
     const group = new THREE.Group();
     group.name = 'TitleSign';
 
     const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 192;
+    canvas.width = quality === 'high' ? 1024 : 512;
+    canvas.height = quality === 'high' ? 384 : 192;
     drawSignCanvas(canvas, opts.title || '宏大杯', opts.subtitle || '', opts.badge || '');
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
+    tex.anisotropy = quality === 'high' ? 8 : 2;
     tex.needsUpdate = true;
 
-    const frontMat = new THREE.MeshBasicMaterial({ map: tex });
-    const sideMat = new THREE.MeshToonMaterial({ color: 0x18202c, gradientMap: toonMap });
-    const boardGeo = new THREE.BoxGeometry(width, height, 0.14);
-    const boardMesh = new THREE.Mesh(boardGeo, [
-      sideMat, sideMat, sideMat, sideMat,
-      frontMat, sideMat
-    ]);
-    boardMesh.castShadow = true;
-    boardMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(boardGeo), new THREE.LineBasicMaterial({ color: 0x101010 })));
-    group.add(boardMesh);
+    const rustMat = P.createRustMaterial(quality);
 
-    // 上部吊り下げ金具（2箇所）
-    const hangerGeo = new THREE.BoxGeometry(0.14, 0.36, 0.08);
+    // 看板本体（ベベル付きホーロー板背面＋枠）
+    const backingGeo = P.createRoundedBox(width, height, 0.12, 0.04, bevelSegs);
+    const backingMesh = new THREE.Mesh(backingGeo, rustMat);
+    backingMesh.castShadow = quality === 'high';
+    backingMesh.receiveShadow = true;
+    group.add(backingMesh);
+
+    // 前面の文字プレート（平坦で明るく、反射を抑えて文字が常に読める）
+    const faceGeo = new THREE.PlaneGeometry(width - 0.08, height - 0.08);
+    const faceMat = new THREE.MeshStandardMaterial({
+      map: tex,
+      roughness: 0.90,
+      metalness: 0.0,
+      envMapIntensity: 0.12
+    });
+    const faceMesh = new THREE.Mesh(faceGeo, faceMat);
+    faceMesh.position.z = 0.064;
+    group.add(faceMesh);
+
+    // 四隅の錆びたボルト頭（六角ボルト）
+    const boltGeo = new THREE.CylinderGeometry(0.042, 0.042, 0.04, 6);
+    boltGeo.rotateX(Math.PI / 2);
+    const bx = width / 2 - 0.16;
+    const by = height / 2 - 0.16;
+    [[-bx, by], [bx, by], [-bx, -by], [bx, -by]].forEach(function (pos) {
+      const bolt = new THREE.Mesh(boltGeo, rustMat);
+      bolt.position.set(pos[0], pos[1], 0.075);
+      group.add(bolt);
+    });
+
+    // 背面の鉄骨アングルフレーム（上下横桟＋吊り金具）
+    const barGeo = P.createRoundedBox(width * 0.92, 0.10, 0.08, 0.02, 1);
+    [-height * 0.30, height * 0.30].forEach(function (ry) {
+      const bar = new THREE.Mesh(barGeo, rustMat);
+      bar.position.set(0, ry, -0.09);
+      group.add(bar);
+    });
+    const hangerGeo = P.createRoundedBox(0.14, 0.38, 0.08, 0.02, 1);
     [-width * 0.34, width * 0.34].forEach(function (hx) {
-      const hanger = new THREE.Mesh(hangerGeo, sideMat);
-      hanger.position.set(hx, height / 2 + 0.16, -0.02);
+      const hanger = new THREE.Mesh(hangerGeo, rustMat);
+      hanger.position.set(hx, height / 2 + 0.16, -0.06);
       group.add(hanger);
     });
 
     group.userData = {
-      boardMesh: boardMesh,
+      boardMesh: backingMesh,
       canvas: canvas,
       texture: tex,
       setTitle: function (newTitle, newSubtitle, newBadge) {

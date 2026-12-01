@@ -1,21 +1,10 @@
 /**
- * 6. 桟橋と係船杭（3コース×10本）
- * - 3R コース選択用。3コースの桟橋デッキと、各10本の係船杭（計30本）。
- * - 各杭に番号・係留状態の色切替ヘルパーを持たせる。
+ * 6. 桟橋と係船杭（3コース×10本） v2（リアル路線：濡れた木板隙間・錆係船杭・ロープ擦れ金属光沢）
+ * - layout: 'default' | 'side-by-side' オプション追加（横並び配置で正面カメラでも隠れない）。
+ * - 既存の関数名・引数・userData(courses[c].bollards[i].setOccupied)を維持。
  */
 (function (global) {
   'use strict';
-
-  function getToonMap(customMap) {
-    if (customMap) return customMap;
-    const data = new Uint8Array([205, 205, 205, 255, 235, 235, 235, 255, 255, 255, 255, 255]);
-    const tex = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
-    tex.minFilter = THREE.NearestFilter;
-    tex.magFilter = THREE.NearestFilter;
-    tex.generateMipmaps = false;
-    tex.needsUpdate = true;
-    return tex;
-  }
 
   function makeCourseSignTexture(label, bgHex, fgHex) {
     const canvas = document.createElement('canvas');
@@ -24,7 +13,7 @@
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = bgHex;
     ctx.fillRect(0, 0, 256, 96);
-    ctx.strokeStyle = '#101010';
+    ctx.strokeStyle = '#141414';
     ctx.lineWidth = 8;
     ctx.strokeRect(4, 4, 248, 88);
 
@@ -43,92 +32,143 @@
   /**
    * 桟橋と係船杭（3コース×10本）モデルを生成する
    * @param {Object} [options]
-   * @param {string[]} [options.courseNames=['Aコース', 'Bコース', 'Cコース']] 各コース名
-   * @param {string[]} [options.courseColors=['#d61434', '#2260cc', '#209954']] 各コース色
-   * @param {number} [options.bollardsPerCourse=10] 1コースあたりの係船杭本数
-   * @param {THREE.Texture} [options.toonMap] トゥーン用ランプテクスチャ
+   * @param {string[]} [options.courseNames=['Aコース', 'Bコース', 'Cコース']]
+   * @param {string[]} [options.courseColors=['#d61434', '#2260cc', '#209954']]
+   * @param {number} [options.bollardsPerCourse=10]
+   * @param {'default'|'side-by-side'} [options.layout='default']
+   * @param {'high'|'low'} [options.quality='high']
    * @returns {THREE.Group}
    */
   function createPierAndBollards(options) {
     const opts = options || {};
+    const quality = opts.quality === 'low' ? 'low' : 'high';
+    const layout = opts.layout === 'side-by-side' ? 'side-by-side' : 'default';
+    const P = global.HarborPBR;
     const courseNames = opts.courseNames || ['Aコース', 'Bコース', 'Cコース'];
     const courseColors = opts.courseColors || ['#d61434', '#2260cc', '#209954'];
     const bollardsPerCourse = opts.bollardsPerCourse || 10;
-    const toonMap = getToonMap(opts.toonMap);
+    const bevelSegs = quality === 'high' ? 2 : 1;
 
     const group = new THREE.Group();
     group.name = 'PierAndBollards';
 
-    const edgeMat = new THREE.LineBasicMaterial({ color: 0x101010 });
-    const woodMat = new THREE.MeshToonMaterial({ color: 0xcab895, gradientMap: toonMap });
-    const beamMat = new THREE.MeshToonMaterial({ color: 0x6b4729, gradientMap: toonMap });
-    const postBaseMat = new THREE.MeshToonMaterial({ color: 0x18202c, gradientMap: toonMap });
+    const wetWoodMat = P.createWoodMaterial(quality, '#9e7c52', true);
+    const beamWoodMat = P.createWoodMaterial(quality, '#5e4226', true);
+    const rustMat = P.createRustMaterial(quality);
+    const wornSteelMat = new THREE.MeshStandardMaterial({
+      color: 0xaab4be,
+      metalness: 0.88,
+      roughness: 0.25,
+      envMap: P.getHarborEnvMap(),
+      envMapIntensity: 1.2
+    });
 
     const courseCount = courseNames.length;
-    const pierWidth = 10.4;
+    const pierWidth = layout === 'side-by-side' ? 4.4 : 10.4;
     const pierDepth = 1.15;
     const rowSpacing = 1.65;
+    const colSpacing = 4.9;
 
-    const pierGeo = new THREE.BoxGeometry(pierWidth, 0.18, pierDepth);
-    const pierEdgeGeo = new THREE.EdgesGeometry(pierGeo);
-    const legGeo = new THREE.BoxGeometry(0.16, 0.65, 0.16);
-    const bollardPostGeo = new THREE.CylinderGeometry(0.085, 0.10, 0.46, 8);
-    const bollardCapGeo = new THREE.CylinderGeometry(0.115, 0.115, 0.08, 8);
+    // 木板を隙間を空けて並べる（high: 16枚 / low: 8枚）
+    const plankCount = quality === 'high' ? (layout === 'side-by-side' ? 10 : 18) : 8;
+    const plankW = (pierWidth - (plankCount - 1) * 0.03) / plankCount;
+    const plankGeo = P.createRoundedBox(plankW, 0.12, pierDepth, 0.02, 1);
+
+    const railBeamGeo = P.createRoundedBox(pierWidth * 0.96, 0.14, 0.14, 0.02, 1);
+    const legGeo = P.createChamferedCylinder(0.08, 0.09, 0.65, 12, 0.015);
+
+    // 係船杭（錆びた柱＋ロープ擦れで光るリング部＋上部状態キャップ）
+    const radSeg = quality === 'high' ? 16 : 10;
+    const bollardPts = [
+      new THREE.Vector2(0, 0),
+      new THREE.Vector2(0.115, 0),
+      new THREE.Vector2(0.115, 0.04),
+      new THREE.Vector2(0.085, 0.07),
+      new THREE.Vector2(0.080, 0.36),
+      new THREE.Vector2(0.112, 0.40),
+      new THREE.Vector2(0.112, 0.44),
+      new THREE.Vector2(0, 0.44)
+    ];
+    const postGeo = new THREE.LatheGeometry(bollardPts, radSeg);
+    postGeo.computeVertexNormals();
+    const wearRingGeo = new THREE.CylinderGeometry(0.083, 0.083, 0.09, radSeg);
+    const capGeo = P.createChamferedCylinder(0.09, 0.09, 0.06, radSeg, 0.015);
 
     const coursesData = [];
 
     for (let c = 0; c < courseCount; c++) {
-      const courseZ = (c - (courseCount - 1) / 2) * rowSpacing;
+      const cx = layout === 'side-by-side' ? (c - (courseCount - 1) / 2) * colSpacing : 0;
+      const cz = layout === 'side-by-side' ? 0 : (c - (courseCount - 1) / 2) * rowSpacing;
       const courseColorHex = courseColors[c % courseColors.length];
       const courseGroup = new THREE.Group();
-      courseGroup.position.set(0, 0, courseZ);
+      courseGroup.position.set(cx, 0, cz);
 
-      // 桟橋デッキ本体
-      const deck = new THREE.Mesh(pierGeo, woodMat);
-      deck.position.y = 0;
-      deck.receiveShadow = true;
-      deck.castShadow = true;
-      deck.add(new THREE.LineSegments(pierEdgeGeo, edgeMat));
-      courseGroup.add(deck);
+      // 濡れた木板デッキ（隙間あり）
+      for (let p = 0; p < plankCount; p++) {
+        const px = -pierWidth / 2 + plankW / 2 + p * (plankW + 0.03);
+        const plank = new THREE.Mesh(plankGeo, wetWoodMat);
+        plank.position.set(px, 0.02, 0);
+        plank.castShadow = quality === 'high';
+        plank.receiveShadow = true;
+        courseGroup.add(plank);
+      }
 
-      // 桟橋脚柱（左右＋中央）
-      [-pierWidth * 0.45, 0, pierWidth * 0.45].forEach(function (lx) {
-        const leg = new THREE.Mesh(legGeo, beamMat);
-        leg.position.set(lx, -0.41, 0);
+      // 下部桁材と脚柱
+      [-pierDepth * 0.32, pierDepth * 0.32].forEach(function (bz) {
+        const beam = new THREE.Mesh(railBeamGeo, beamWoodMat);
+        beam.position.set(0, -0.10, bz);
+        courseGroup.add(beam);
+      });
+      [-pierWidth * 0.42, 0, pierWidth * 0.42].forEach(function (lx) {
+        const leg = new THREE.Mesh(legGeo, beamWoodMat);
+        leg.position.set(lx, -0.42, 0);
         courseGroup.add(leg);
       });
 
-      // 左端コース看板
-      const signTex = makeCourseSignTexture(courseNames[c], courseColorHex, '#fcfaf5');
-      const signGeo = new THREE.BoxGeometry(1.35, 0.52, 0.08);
-      const signMat = new THREE.MeshBasicMaterial({ map: signTex });
-      const signMesh = new THREE.Mesh(signGeo, [
-        postBaseMat, postBaseMat, postBaseMat, postBaseMat, signMat, postBaseMat
-      ]);
-      signMesh.position.set(-pierWidth / 2 - 0.88, 0.36, 0);
-      signMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(signGeo), edgeMat));
-      courseGroup.add(signMesh);
+      // コース看板（文字は平坦で明るく）
+      const signTex = makeCourseSignTexture(courseNames[c], courseColorHex, '#faf7ef');
+      const signBackGeo = P.createRoundedBox(1.36, 0.52, 0.08, 0.025, bevelSegs);
+      const signBack = new THREE.Mesh(signBackGeo, rustMat);
+      if (layout === 'side-by-side') {
+        signBack.position.set(0, 0.62, -pierDepth * 0.46);
+      } else {
+        signBack.position.set(-pierWidth / 2 - 0.88, 0.36, 0);
+      }
+      const signFace = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.30, 0.46),
+        new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.88, envMapIntensity: 0.12 })
+      );
+      signFace.position.z = 0.043;
+      signBack.add(signFace);
+      courseGroup.add(signBack);
 
       // 係船杭（10本）
       const bollards = [];
-      const startX = -pierWidth * 0.43;
-      const spanX = pierWidth * 0.86;
+      const startX = -pierWidth * 0.42;
+      const spanX = pierWidth * 0.84;
 
       for (let i = 0; i < bollardsPerCourse; i++) {
         const bx = bollardsPerCourse === 1 ? 0 : startX + (spanX * i) / (bollardsPerCourse - 1);
         const bGroup = new THREE.Group();
-        bGroup.position.set(bx, 0.09, 0);
+        bGroup.position.set(bx, 0.08, 0);
 
-        const post = new THREE.Mesh(bollardPostGeo, postBaseMat);
-        post.position.y = 0.23;
-        post.castShadow = true;
-        post.add(new THREE.LineSegments(new THREE.EdgesGeometry(bollardPostGeo), edgeMat));
+        const post = new THREE.Mesh(postGeo, rustMat);
+        post.castShadow = quality === 'high';
         bGroup.add(post);
 
-        const capMat = new THREE.MeshToonMaterial({ color: 0xe5dbc2, gradientMap: toonMap });
-        const cap = new THREE.Mesh(bollardCapGeo, capMat);
-        cap.position.y = 0.48;
-        cap.add(new THREE.LineSegments(new THREE.EdgesGeometry(bollardCapGeo), edgeMat));
+        // ロープ擦れで光る金属リング
+        const wearRing = new THREE.Mesh(wearRingGeo, wornSteelMat);
+        wearRing.position.y = 0.22;
+        bGroup.add(wearRing);
+
+        // 状態表示キャップ
+        const capMat = new THREE.MeshStandardMaterial({
+          color: 0xe5dbc2,
+          roughness: 0.45,
+          metalness: 0.2
+        });
+        const cap = new THREE.Mesh(capGeo, capMat);
+        cap.position.y = 0.47;
         bGroup.add(cap);
 
         courseGroup.add(bGroup);
