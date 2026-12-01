@@ -62,7 +62,7 @@
 
 ## 3. 検証
 - [x] ルール仕様とエンジンの突き合わせレビュー — qa-reviewer（review_engine.md。重大2・中5・軽微3）
-- [x] E2E（Playwright）通しシナリオ 1R→F — qa-reviewer（e2e/integration-review.cjs、review_integration.md。重大0・中4・軽微5）
+- [x] E2E（Playwright）通しシナリオ 1R→F — qa-reviewer（e2e/integration-review.cjs、review_integration.md。重大0・中4・軽微4）
 - [ ] Windows＋デュアルモニター実機確認チェックリスト — qa-reviewer
 - [ ] 初見ユーザーによる操作テスト — qa-reviewer
 
