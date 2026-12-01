@@ -1,11 +1,13 @@
 import './style.css';
-import { canAnswer, canFinalize, rank1R } from '../engine';
+import { canAnswer, canFinalize, rank1R, remainingMs, replayTimer } from '../engine';
 import { CHANNEL_NAME, type ChannelMessage, type DisplayCue } from '../shared/protocol';
-import { buildCues } from '../shared/cues';
+import { buildCues, buildRoundCues } from '../shared/cues';
 import { decodeCsvBytes, parseCsv, rowsToPlayers } from './csv';
 import { importGformCsv } from '../shared/gformImport';
 import { getMode, setMode } from './mode';
-import { autoRun, autoStep, dummyPlayers, randomScores } from './rehearsal';
+import { autoAdvance, autoRunKey, autoStepKey, dummyPlayers, randomExr1, randomScores } from './rehearsal';
+import { commitExr1Score, loadEnvelopes, pressPanel, selectedKey, stageAct, stageView, TAB_STAGE } from './stages';
+import { exr1State, stageReady } from './flow';
 import { buildPayload } from './payload';
 import {
   backupFileName, csvFileName, download, eventsCsv, exportBackup, listSnapshots, parseBackup, saveSnapshot, type Snapshot,
@@ -13,7 +15,7 @@ import {
 import {
   addPlayers, defaultGroupCount, moveInOrder, playOrder, r2QuestionNo, emptyData, loadData, makeGroups, r1Dispatch, r1Finalized, r1State, r1Undo,
   r1Unfinalize, r2Dispatch, r2State, r2Undo, r2Unfinalize, removePlayer, resetGroups, saveData, swapSeats,
-  updatePlayer, type AppData, type Tab,
+  updatePlayer, calcUnits, r2Key, uDispatch, uState, type AppData, type Tab,
 } from './store';
 
 let data: AppData = loadData();
@@ -46,9 +48,8 @@ function set(next: AppData, cues?: DisplayCue[], snap?: string) {
 }
 // 2Rの「操作1回」だけ、前後のスナップショットから演出イベントを作って一緒に送る（1手戻す・組切替・手動変更では作らない）
 function setWithCues(next: AppData) {
-  const before = buildPayload(data).r2;
-  const after = buildPayload(next).r2;
-  set(next, buildCues(before, after));
+  const b = buildPayload(data), a = buildPayload(next);
+  set(next, [...buildCues(b.r2, a.r2), ...buildRoundCues(b.round, a.round)]);
 }
 
 async function refreshSnaps() {
@@ -101,11 +102,12 @@ async function startProjection() {
 // ---------- 画面 ----------
 function render() {
   const fin = r1Finalized(data);
+  const ready = stageReady(data);
   const tabBtn = (t: Tab, label: string, dis = false) =>
     `<button data-act="tab" data-tab="${t}" aria-selected="${data.ui.tab === t}" ${dis ? 'disabled' : ''}>${label}</button>`;
   app.innerHTML = `
   <header class="top"><h1>宏大杯 操作画面</h1>
-    <nav class="tabs">${tabBtn('players', '参加者')}${tabBtn('r1', '1R 点数入力')}${tabBtn('r2', '2R 早押し', !fin)}</nav>
+    <nav class="tabs">${tabBtn('players', '参加者')}${tabBtn('r1', '1R 点数入力')}${tabBtn('r2', '2R 早押し', !fin)}${tabBtn('r3', '3R', !ready.r3)}${tabBtn('exr', 'ExR', !ready.exr)}${tabBtn('sf', 'SF', !ready.sf)}${tabBtn('f', 'F', !ready.f)}</nav>
     <div class="sp"></div><button class="btn pri" data-act="project" title="外部ディスプレイに表示画面を全画面で開きます">投影開始</button><span class="meta" id="projmsg"></span><div class="hbtns">
       <button class="hb" data-act="bk-export" title="参加者と全操作を1つのファイルに保存">バックアップ書き出し</button>
       <label class="hb">バックアップ読み込み<input type="file" id="bkfile" accept=".json,application/json" hidden></label>
@@ -117,7 +119,7 @@ function render() {
   ${rehearsal ? '<div class="rehearsal-band">リハーサルモード — ここで入力した内容は本番データとは別に保存され、本番には影響しません</div>' : ''}
   ${dialogSnaps()}
   ${rehearsalBar()}
-  <main>${data.ui.tab === 'players' ? viewPlayers() : data.ui.tab === 'r1' ? viewR1() : viewR2()}</main>`;
+  <main>${data.ui.tab === 'players' ? viewPlayers() : data.ui.tab === 'r1' ? viewR1() : data.ui.tab === 'r2' ? viewR2() : stageView(data, data.ui.tab, rehearsal)}</main>`;
 }
 
 function rehearsalBar(): string {
@@ -125,12 +127,12 @@ function rehearsalBar(): string {
   const t = data.ui.tab;
   const gi = data.ui.group;
   const s = t === 'r2' && data.groups ? r2State(data, gi) : null;
-  const btns = t === 'players'
+  const allBtn = `<button class="btn pri" data-act="rh-auto" title="いまの段階を自動で進めて確定する（1R→F まで繰り返し押せる）">次の段階まで自動進行</button>`;
+  const btns = allBtn + (t === 'players'
     ? `<button class="btn" data-act="rh-players" ${r1Finalized(data) ? 'disabled' : ''}>ダミー参加者60人を追加</button>`
     : t === 'r1'
       ? `<button class="btn" data-act="rh-scores" ${r1Finalized(data) ? 'disabled' : ''}>未入力の点数をランダム入力</button>`
-      : s ? `<button class="btn" data-act="rh-step" ${s.phase === 'done' || s.finalized ? 'disabled' : ''}>ランダムに1手進める</button>
-        <button class="btn" data-act="rh-run" ${s.phase === 'done' || s.finalized ? 'disabled' : ''}>組が終わるまで自動進行</button>` : '';
+      : '');
   return `<div class="rehearsal-tools"><b>リハーサル用ツール</b> ${btns}</div>`;
 }
 
@@ -209,57 +211,15 @@ function viewR2(): string {
       <button class="btn pri" data-act="make-groups">組分けを作成</button></div></div>`;
   }
   const gi = Math.min(data.ui.group, data.groups.length - 1);
-  const s = r2State(data, gi)!;
   const nameOf = (id: string) => data.players.find((p) => p.id === id);
   const label = (id: string) => nameOf(id)?.displayName ?? id;
-  const fixLast = (t: string) => t.replace(/\bp\d+\b/g, (m) => label(m)).replace('SD: correct', 'SD ○').replace('SD: wrong', 'SD ×').replace('SD: through', 'SD スルー');
-  const sdAlive = (id: string) => !!s.sd && !s.sd.finished && s.sd.players.includes(id) && !s.sd.winners.includes(id) && !s.sd.losers.includes(id);
-  const can = (id: string) => (s.phase === 'main' ? canAnswer(s, id) : s.phase === 'sd' ? sdAlive(id) : false);
-  const sdSet = new Set(s.sd?.players ?? s.sdPending?.players ?? []);
   const evs = data.r2Events[gi];
-  const fin = s.finalized;
-  const wins = s.seats.filter((x) => x.status === 'win').length;
-
   const gtabs = data.groups.map((_, i) => `<button data-act="group" data-g="${i}" aria-selected="${i === gi}">第${i + 1}組</button>`).join('');
-  const who = s.seats.map((x) => {
-    const pl = rk.plates[x.playerId];
-    const tags = [
-      x.status === 'win' ? `<span class="tag win">${x.winOrder}抜け</span>` : '',
-      x.status === 'out' ? '<span class="tag out">失格</span>' : '',
-      s.holder === x.playerId ? '<span class="tag ren">連答権</span>' : '',
-      sdSet.has(x.playerId) && s.phase !== 'main' ? '<span class="tag sd">SD</span>' : '',
-    ].join('');
-    return `<div class="who ${pl ? PLATE_CLS[pl] : ''} ${x.status}">
-      <div class="t"><span class="sn num">${x.seatNo}</span><span class="sc num">${x.o}○ ${x.x}×</span></div>
-      <div class="n" title="${esc(label(x.playerId))}">${esc(label(x.playerId))}</div>
-      <div class="affiliation">${esc(nameOf(x.playerId)?.affiliation)}</div>${tags}</div>`;
-  }).join('');
-  const btns = (cls: string, mark: string, ev: 'correct' | 'wrong') => s.seats.map((x) =>
-    `<button class="pb ${cls}" data-act="ans" data-ev="${ev}" data-id="${x.playerId}" ${can(x.playerId) ? '' : 'disabled'}>${can(x.playerId) ? mark : (x.status === 'win' ? '勝抜' : x.status === 'out' ? '失格' : '—')}</button>`).join('');
-
-  let banner = '';
-  if (s.phase === 'needSD') banner = `<div class="banner">同点のためサドンデス（${s.sdPending!.players.map(label).join('・')}で残り${s.sdPending!.slots}枠）　<button class="btn warn" data-act="sd-start">サドンデスを始める</button></div>`;
-  else if (s.phase === 'sd') banner = `<div class="banner">サドンデス中（1○1×・${s.sd!.questionCount}/${s.sd!.maxQuestions}問）</div>`;
-  else if (s.phase === 'done') banner = `<div class="banner">第${gi + 1}組 終了${fin ? '（確定済み）' : ''}　<span class="result">${(s.finalRanking ?? []).map((id, i) => `<span style="color:var(--ink)">${i + 1}. ${esc(label(id))}</span>`).join('')}</span></div>`;
-
   const seatOpts = data.groups.flatMap((g, gx) => g.map((id, sx) => `<option value="${gx},${sx}">第${gx + 1}組 席${sx + 1} ${esc(label(id))}</option>`)).join('');
   const lockSwap = !!evs.length;
   return `
   <div class="gtabs">${gtabs}</div>
-  <div class="state"><b>第${gi + 1}組</b><span>勝ち抜け <b class="num">${wins}/${s.seatsToWin}</b></span><span class="qno">Q.<b class="num">${r2QuestionNo(data, gi) ?? ''}</b></span><span>${s.questionCount}問終了</span>
-    <span class="note">連答つき5○2×（○5で勝ち抜け・×2で失格・連答権中の正解は2○）</span></div>
-  ${banner}
-  <div class="press">
-    <div class="strip"><div class="cols" style="grid-template-columns:repeat(${s.seats.length},minmax(0,1fr))">${who}${btns('o', '○', 'correct')}${btns('x', '×', 'wrong')}</div></div>
-    <div class="side">
-      <button class="btn undo" data-act="undo" ${evs.length && !fin ? '' : 'disabled'}>1手戻す</button>
-      <div class="last">直前: ${esc(fixLast(s.lastAction)) || '—'}</div>
-      <button class="btn" data-act="through" ${s.phase === 'main' || s.phase === 'sd' ? '' : 'disabled'}>スルー</button>
-      <button class="btn" data-act="abort" ${s.phase === 'main' ? '' : 'disabled'}>打ち切り</button>
-      ${s.phase === 'done' && !fin ? '<button class="btn pri" data-act="finalize">この組を確定</button>' : ''}
-      ${fin ? '<button class="btn" data-act="unfinalize">確定を取り消す</button>' : ''}
-    </div>
-  </div>
+  ${pressPanel(data, r2Key(gi), rehearsal)}
   <details class="panel" style="margin-top:14px"><summary><b>席の入れ替え・組分けのやり直し</b></summary>
     <div class="row" style="margin-top:8px"><select id="swa">${seatOpts}</select> ⇄ <select id="swb">${seatOpts}</select>
     <button class="btn" data-act="swap" ${lockSwap ? 'disabled title="この組は開始済みのため入れ替え不可"' : ''}>入れ替える</button>
@@ -275,6 +235,16 @@ app.addEventListener('click', (e) => {
   if (!el || (el as HTMLButtonElement).disabled) return;
   const a = el.dataset.act!;
   const gi = data.ui.group;
+  if (a === 'abort') {
+    const sf = uState(data, el.dataset.u!)?.kind === 'SF';
+    if (!confirm(sf ? '現在の得点で判定を確定します。よろしいですか？' : '問題数上限などでこの組を打ち切ります。よろしいですか？')) return;
+  }
+  const sr = stageAct(data, a, el);
+  if (sr) {
+    if (sr.cues) return set(sr.data, sr.cues);
+    if (['ans', 'through', 'abort', 'sd-start', 'timer', 'env'].includes(a)) return setWithCues(sr.data);
+    return set(sr.data, undefined, sr.snap);
+  }
   switch (a) {
     case 'project': return void startProjection();
     case 'tab': return set({ ...data, ui: { ...data.ui, tab: el.dataset.tab as Tab } });
@@ -295,20 +265,16 @@ app.addEventListener('click', (e) => {
     }
     case 'rh-players': return set(addPlayers(data, dummyPlayers(60)));
     case 'rh-scores': return set(randomScores(data));
-    case 'rh-step': return setWithCues(autoStep(data, gi));
-    case 'rh-run': return set(autoRun(data, gi));
+    case 'rh-step': return setWithCues(autoStepKey(data, el.dataset.u!));
+    case 'rh-run': return set(autoRunKey(data, el.dataset.u!));
+    case 'rh-exr1': return set(randomExr1(data));
+    case 'rh-auto': return set(autoAdvance(data));
     case 'ord': return set(moveInOrder(data, Number(el.dataset.g), Number(el.dataset.d) as -1 | 1));
     case 'regroup': if (confirm('組分けをやり直します。よろしいですか？')) set(resetGroups(data)); return;
     case 'swap': {
       const p = (id: string) => (document.getElementById(id) as HTMLSelectElement).value.split(',').map(Number) as [number, number];
       return set(swapSeats(data, p('swa'), p('swb')));
     }
-    case 'ans': return setWithCues(r2Dispatch(data, gi, { type: el.dataset.ev as 'correct' | 'wrong', playerId: el.dataset.id! }));
-    case 'through': return setWithCues(r2Dispatch(data, gi, { type: 'through' }));
-    case 'abort': if (confirm('問題数上限などでこの組を打ち切ります。よろしいですか？')) setWithCues(r2Dispatch(data, gi, { type: 'abort' })); return;
-    case 'sd-start': return setWithCues(r2Dispatch(data, gi, { type: 'sdStart' }));
-    case 'undo': return set(r2Undo(data, gi));
-    case 'finalize': return set(r2Dispatch(data, gi, { type: 'finalize' }), undefined, `2R 第${gi + 1}組 確定`);
     case 'bk-export': return download(backupFileName(), exportBackup(data), 'application/json');
     case 'log-csv': return download(csvFileName(), eventsCsv(data), 'text/csv');
     case 'snap-open': snapOpen = true; return void refreshSnaps();
@@ -321,7 +287,6 @@ app.addEventListener('click', (e) => {
       snapOpen = false;
       return set(x.data, undefined, '履歴から復元');
     }
-    case 'unfinalize': return set(r2Unfinalize(data, gi));
   }
 });
 
@@ -330,6 +295,12 @@ function commitScore(input: HTMLInputElement) {
   if (v === '') return false;
   const score = Number(v);
   const id = input.dataset.id!;
+  if (input.dataset.chg === 'exr1score') {
+    const cur = exr1State(data)?.scores[id];
+    if (cur === score) return false;
+    set(commitExr1Score(data, id, score));
+    return true;
+  }
   if (r1State(data).scores[id] === score) return false;
   set(r1Dispatch(data, { type: 'setScore', playerId: id, score }));
   return true;
@@ -355,6 +326,12 @@ app.addEventListener('change', async (e) => {
     el.value = '';
     return;
   }
+  if (el.id === 'envcsv' && el.files?.[0]) {
+    try { set(loadEnvelopes(data, decodeCsvBytes(await el.files[0].arrayBuffer()))); }
+    catch (err) { alert(`読み込めませんでした: ${(err as Error).message}`); }
+    el.value = '';
+    return;
+  }
   if (el.id === 'bkfile' && el.files?.[0]) {
     try {
       const { data: nd, savedAt } = parseBackup(await el.files[0].text());
@@ -377,7 +354,7 @@ app.addEventListener('change', async (e) => {
   const k = el.dataset.chg;
   if (k === 'pl') set(updatePlayer(data, el.dataset.id!, { [el.dataset.f!]: el.value } as never));
   else if (k === 'absent') set(updatePlayer(data, el.dataset.id!, { absent: el.checked }));
-  else if (k === 'score') { if (!commitScore(el)) render(); }
+  else if (k === 'score' || k === 'exr1score') { if (!commitScore(el)) render(); }
 });
 app.addEventListener('keydown', (e) => {
   const el = e.target as HTMLInputElement;
@@ -399,3 +376,17 @@ app.addEventListener('submit', (e) => {
 
 render();
 broadcast();
+
+// SF タイマー: 画面の残り時間だけを毎秒更新（再描画しない）。0になったら timeUp を1回だけ記録して表示画面へ送る
+setInterval(() => {
+  const els = document.querySelectorAll<HTMLElement>('[data-timer]');
+  els.forEach((el) => {
+    const key = el.dataset.timer!;
+    const c = calcUnits(data).find((u) => u.ref.key === key);
+    if (!c) return;
+    const t = replayTimer(c.ref.timer);
+    const rem = remainingMs(t, Date.now());
+    el.textContent = `${Math.floor(rem / 60000)}:${String(Math.floor((rem % 60000) / 1000)).padStart(2, '0')}`;
+    if (t.started && rem === 0 && !c.state.timeUp && c.state.phase === 'main') setWithCues(uDispatch(data, key, { type: 'timeUp' }));
+  });
+}, 500);

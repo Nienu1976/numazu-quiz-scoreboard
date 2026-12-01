@@ -1,0 +1,290 @@
+// 2R以降の各ラウンド画面（HTML文字列）と、その操作ハンドラ。main.ts の共通部分とは独立させてある。
+import {
+  canAnswer, canFinalize, dispatchScore, exr1Result, rank1R, remainingMs, replayTimer, selectorOf, undo,
+  type RoundState,
+} from '../engine';
+import type { DisplayCue } from '../shared/protocol';
+import { newCueId } from '../shared/cues';
+import {
+  COURSES, COURSE_NAME, courseDispatch, courseDone, courseState, courseUndo, create3R, createExr2, createF, createSF,
+  exr1Advancers, exr1Init, exr1State, stageReady, uncreate,
+} from './flow';
+import {
+  calcUnits, canUnfinalizeUnit, r1State, swapUnitSeats, uDispatch, uTimer, uUndo, uUnfinalize,
+  type AppData, type Stage, type Tab,
+} from './store';
+import { parseCsv } from './csv';
+import { parseEnvelopesCsv } from './flow';
+
+const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+const PLATE_CLS = { red: 'r', blue: 'b', yellow: 'y', green: 'g' } as const;
+const RULE_TEXT: Record<string, string> = {
+  '2R': '連答つき5○2×（○5で勝ち抜け・×2で失格・連答権中の正解は2○）',
+  '3R-A': '7up-down（○+1・×で0に戻る・7点で勝ち抜け・2×失格）',
+  '3R-B': '7by7（○で正解P+1・×で誤答P−1・得点=正解P×誤答P・誤答P3で失格）',
+  '3R-C': 'Initial7（封筒を選んで出題・7○で勝ち抜け・3×失格）',
+  ExR2: '4○1×（4○で復活・1×で失格）',
+  SF: '7分間タイムレース（○+1・×−1・7分で上位2人）',
+  F: '10○2休（○+1・×で2問休み・10○で優勝）',
+};
+const STAGE_NAME: Record<Stage, string> = { r2: '2R', r3: '3R', exr: 'ExR', sf: 'SF', f: 'F' };
+export const TAB_STAGE: Partial<Record<Tab, Stage>> = { r2: 'r2', r3: 'r3', exr: 'exr', sf: 'sf', f: 'f' };
+
+const nameOf = (d: AppData, id: string) => d.players.find((p) => p.id === id);
+const label = (d: AppData, id: string) => nameOf(d, id)?.displayName ?? id;
+const fmtMs = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`;
+
+export const selectedKey = (d: AppData, stage: Stage): string | undefined => {
+  const us = calcUnits(d).filter((u) => u.ref.stage === stage);
+  const want = d.ui.unit?.[stage];
+  return (us.find((u) => u.ref.key === want) ?? us[0])?.ref.key;
+};
+
+export function unitTabs(d: AppData, stage: Stage): string {
+  const us = calcUnits(d).filter((u) => u.ref.stage === stage);
+  if (us.length < 2) return '';
+  const sel = selectedKey(d, stage);
+  return `<div class="gtabs">${us.map((u) => `<button data-act="unit-sel" data-stage="${stage}" data-u="${u.ref.key}" aria-selected="${u.ref.key === sel}">${esc(u.ref.label)}${u.state.finalized ? ' ✓' : ''}</button>`).join('')}</div>`;
+}
+
+function statText(s: RoundState, x: RoundState['seats'][number]): string {
+  switch (s.kind) {
+    case '3R-A': return `${x.score}点 ${x.x}×`;
+    case '3R-B': return `正${x.c}×誤${x.w}=${x.c * x.w}`;
+    case 'SF': return `${x.score}点`;
+    default: return `${x.o}○ ${x.x}×`;
+  }
+}
+
+/** 名前/○/×の3行（席順固定・1クリック確定・1手戻す）。2R〜F共通 */
+export function pressPanel(d: AppData, key: string, rehearsal = false): string {
+  const c = calcUnits(d).find((u) => u.ref.key === key);
+  if (!c) return '';
+  const s = c.state;
+  const rk = rank1R(r1State(d));
+  const fixLast = (t: string) => t.replace(/\bp\d+\b/g, (m) => label(d, m)).replace('SD: correct', 'SD ○').replace('SD: wrong', 'SD ×').replace('SD: through', 'SD スルー');
+  const sdAlive = (id: string) => !!s.sd && !s.sd.finished && s.sd.players.includes(id) && !s.sd.winners.includes(id) && !s.sd.losers.includes(id);
+  const can = (id: string) => (s.phase === 'main' ? !s.inputClosed && canAnswer(s, id) : s.phase === 'sd' ? sdAlive(id) : false);
+  const sdSet = new Set(s.sd?.players ?? s.sdPending?.players ?? []);
+  const selector = s.kind === '3R-C' && s.phase === 'main' ? selectorOf(s) : null;
+  const fin = s.finalized;
+  const evs = c.ref.events;
+  const wins = s.seats.filter((x) => x.status === 'win').length;
+  const k = esc(key);
+
+  const who = s.seats.map((x) => {
+    const pl = rk.plates[x.playerId];
+    const tags = [
+      x.status === 'win' ? `<span class="tag win">${x.winOrder}抜け</span>` : '',
+      x.status === 'out' ? '<span class="tag out">失格</span>' : '',
+      s.holder === x.playerId ? '<span class="tag ren">連答権</span>' : '',
+      selector === x.playerId ? '<span class="tag ren">選択者</span>' : '',
+      x.status === 'play' && x.rest > 0 ? `<span class="tag out">休み${x.rest}</span>` : '',
+      sdSet.has(x.playerId) && s.phase !== 'main' ? '<span class="tag sd">SD</span>' : '',
+    ].join('');
+    return `<div class="who ${pl ? PLATE_CLS[pl] : ''} ${x.status}">
+      <div class="t"><span class="sn num">${x.seatNo}</span><span class="sc num">${statText(s, x)}</span></div>
+      <div class="n" title="${esc(label(d, x.playerId))}">${esc(label(d, x.playerId))}</div>
+      <div class="affiliation">${esc(nameOf(d, x.playerId)?.affiliation)}</div>${tags}</div>`;
+  }).join('');
+  const mark = (x: RoundState['seats'][number]) => (x.status === 'win' ? '勝抜' : x.status === 'out' ? '失格' : x.rest > 0 ? `休${x.rest}` : '—');
+  const btns = (cls: string, m: string, ev: 'correct' | 'wrong') => s.seats.map((x) =>
+    `<button class="pb ${cls}" data-act="ans" data-u="${k}" data-ev="${ev}" data-id="${x.playerId}" ${can(x.playerId) ? '' : 'disabled'}>${can(x.playerId) ? m : mark(x)}</button>`).join('');
+
+  let banner = '';
+  if (s.phase === 'needSD') banner = `<div class="banner">同点のためサドンデス（${s.sdPending!.players.map((id) => esc(label(d, id))).join('・')}で残り${s.sdPending!.slots}枠）　<button class="btn warn" data-act="sd-start" data-u="${k}">サドンデスを始める</button></div>`;
+  else if (s.phase === 'sd') banner = `<div class="banner">サドンデス中（1○1×・${s.sd!.questionCount}/${s.sd!.maxQuestions}問）</div>`;
+  else if (s.phase === 'done') banner = `<div class="banner">${esc(c.ref.label)} 終了${fin ? '（確定済み）' : ''}　<span class="result">${(s.finalRanking ?? []).map((id, i) => `<span style="color:var(--ink)">${i + 1}. ${esc(label(d, id))}</span>`).join('')}</span></div>`;
+  else if (s.kind === 'SF' && s.timeUp) banner = `<div class="banner">タイムアップ — ${s.inputClosed ? '入力を締め切りました。「判定確定」を押してください' : '読まれている問題が終わるまで入力できます。終わったら「判定確定」'}</div>`;
+
+  const doneBtn = s.kind === 'SF' && s.phase === 'main' && s.timeUp
+    ? `<button class="btn pri" data-act="abort" data-u="${k}">判定確定</button>`
+    : `<button class="btn" data-act="abort" data-u="${k}" ${s.phase === 'main' && s.kind !== 'SF' ? '' : 'disabled'}>打ち切り</button>`;
+  const env = s.kind === '3R-C' ? envelopePanel(d, key, s) : '';
+  const timer = s.kind === 'SF' ? timerPanel(d, key, s) : '';
+  const selInfo = selector ? `<span>次の選択者 <b>${esc(label(d, selector))}</b></span>` : '';
+  return `
+  <div class="state" data-unitkey="${k}"><b>${esc(c.ref.label)}</b><span>勝ち抜け <b class="num">${wins}/${s.seatsToWin}</b></span>
+    <span class="qno">Q.<b class="num">${s.questionBase + s.questionCount + (s.sd?.questionCount ?? 0) + 1}</b></span><span>${s.questionCount}問終了</span>${selInfo}
+    <span class="note">${esc(RULE_TEXT[s.kind])}</span></div>
+  ${timer}${banner}${env}
+  <div class="press">
+    <div class="strip"><div class="cols" style="grid-template-columns:repeat(${s.seats.length},minmax(0,1fr))">${who}${btns('o', '○', 'correct')}${btns('x', '×', 'wrong')}</div></div>
+    <div class="side">
+      <button class="btn undo" data-act="undo" data-u="${k}" ${evs.length && !fin ? '' : 'disabled'}>1手戻す</button>
+      <div class="last">直前: ${esc(fixLast(s.lastAction)) || '—'}</div>
+      <button class="btn" data-act="through" data-u="${k}" ${(s.phase === 'main' && !s.inputClosed) || s.phase === 'sd' ? '' : 'disabled'}>スルー</button>
+      ${doneBtn}
+      ${s.phase === 'done' && !fin ? `<button class="btn pri" data-act="finalize" data-u="${k}">この${s.kind === 'F' ? '決勝' : '組'}を確定</button>` : ''}
+      ${fin ? `<button class="btn" data-act="unfinalize" data-u="${k}" ${canUnfinalizeUnit(d, key) ? '' : 'disabled title="次のラウンドが作られているため取り消せません"'}>確定を取り消す</button>` : ''}
+    </div>
+  </div>
+  ${rehearsal ? `<div class="rehearsal-tools"><b>リハーサル</b> <button class="btn" data-act="rh-step" data-u="${k}" ${s.phase === 'done' ? 'disabled' : ''}>ランダムに1手</button> <button class="btn" data-act="rh-run" data-u="${k}" ${s.phase === 'done' ? 'disabled' : ''}>終了まで自動進行</button></div>` : ''}`;
+}
+
+function envelopePanel(d: AppData, key: string, s: RoundState): string {
+  if (!d.envelopes.length) {
+    return `<div class="warn-box">封筒が未登録です。CSV（問題番号,冒頭1単語）を読み込むか、下の「封筒を追加」で登録してください。封筒なしでも○×は入力できます。
+      <label class="btn navy">封筒CSVを読み込む<input type="file" id="envcsv" accept=".csv,text/csv,.txt" hidden></label></div>`;
+  }
+  const cur = s.currentEnvelope;
+  const cells = s.envelopes.map((e) => `<button class="env ${e.used ? 'used' : ''} ${e.id === cur ? 'cur' : ''}" data-act="env" data-u="${esc(key)}" data-e="${e.id}" ${e.used || cur ? 'disabled' : ''}><small>${e.questionNo}</small>${esc(e.initial)}${e.used ? '<i>済</i>' : ''}</button>`).join('');
+  return `<div class="panel envs"><div class="row"><b>封筒</b>${cur ? '<span class="note">出題中の問題が終わると次の封筒を選べます</span>' : '<span class="note">クリックで出題（選択者が選んだ封筒を押す）</span>'}
+    <label class="btn navy">封筒CSVを読み込む<input type="file" id="envcsv" accept=".csv,text/csv,.txt" hidden></label></div><div class="envgrid">${cells}</div></div>`;
+}
+
+function timerPanel(d: AppData, key: string, s: RoundState): string {
+  const c = calcUnits(d).find((u) => u.ref.key === key)!;
+  const t = replayTimer(c.ref.timer);
+  const rem = remainingMs(t, Date.now());
+  const k = esc(key);
+  return `<div class="timerbar"><span class="tm num" data-timer="${k}">${fmtMs(rem)}</span>
+    <span class="note">${!t.started ? '未開始' : t.running ? '計測中' : s.timeUp ? 'タイムアップ' : '一時停止中'}</span>
+    <button class="btn pri" data-act="timer" data-u="${k}" data-t="start" ${t.started ? 'disabled' : ''}>7分スタート</button>
+    <details class="trouble"><summary>トラブル時</summary>
+      <button class="btn warn" data-act="timer" data-u="${k}" data-t="pause" ${t.running ? '' : 'disabled'}>一時停止</button>
+      <button class="btn warn" data-act="timer" data-u="${k}" data-t="resume" ${t.started && !t.running && !s.timeUp ? '' : 'disabled'}>再開</button>
+      <button class="btn" data-act="timer" data-u="${k}" data-t="timeup" ${t.started && !s.timeUp ? '' : 'disabled'}>タイムアップにする</button></details></div>`;
+}
+
+// ---------- 各段階 ----------
+function gate(d: AppData, stage: Stage): string | null {
+  if (stageReady(d)[stage]) return null;
+  const need: Record<Stage, string> = { r2: '1Rの確定', r3: '2Rの全組の確定', exr: '3Rの全コースの確定', sf: 'ExR phase2 の確定', f: 'SFの両組の確定' };
+  return `<div class="panel">先に${need[stage]}が必要です。</div>`;
+}
+
+function courseView(d: AppData): string {
+  const s = courseState(d)!;
+  const k = s.order.find((id) => !(id in s.chosen)) ?? null;
+  const done = courseDone(d);
+  const cols = COURSES.map((c) => {
+    const mem = s.order.filter((id) => s.chosen[id] === c);
+    const rem = s.capacity - mem.length;
+    return `<div class="panel"><h2>${COURSE_NAME[c]}</h2><p><b class="num" style="font-size:24px">${mem.length}/${s.capacity}</b> 残り${rem}枠</p>
+      <ol>${mem.map((id) => `<li>${esc(label(d, id))}</li>`).join('')}</ol></div>`;
+  }).join('');
+  return `<div class="panel"><h2>3R コース選択</h2>
+    <p class="note">選ぶ順: 2R抜け順 → 1R順位（${s.order.length}人）。1人ずつ、呼ばれた人が選んだコースを押します。</p>
+    ${done ? '<div class="banner">全員のコースが決まりました</div>'
+      : `<div class="state"><span>選択 ${Object.keys(s.chosen).length + 1}/${s.order.length}人目</span><b style="font-size:24px">${esc(label(d, k!))}</b><span class="note">${esc(nameOf(d, k!)?.affiliation)}</span></div>
+      <div class="row">${COURSES.map((c) => `<button class="btn pri course" data-act="course-pick" data-c="${c}" ${s.capacity - Object.values(s.chosen).filter((x) => x === c).length > 0 ? '' : 'disabled'}>${COURSE_NAME[c]}<br><small>残り${s.capacity - Object.values(s.chosen).filter((x) => x === c).length}枠</small></button>`).join('')}</div>`}
+    <div class="row" style="margin-top:10px"><button class="btn warn" data-act="course-undo" ${d.courseEvents.length ? '' : 'disabled'}>1手戻す</button>
+      <button class="btn" data-act="roulette" title="表示画面にルーレット演出を流す（中身は表示担当が実装）">ルーレット演出を流す</button>
+      ${done ? '<button class="btn pri" data-act="make-3r">3Rを開始（A/B/Cを作成）</button>' : ''}</div></div>
+    <div class="cols3">${cols}</div>`;
+}
+
+function exrView(d: AppData, rehearsal: boolean): string {
+  const exr2 = calcUnits(d).find((u) => u.ref.kind === 'ExR2');
+  if (exr2) {
+    const sc = exr1State(d)!;
+    const adv = exr1Advancers(d);
+    return `<details class="panel"><summary><b>phase1 の結果（進出 ${adv.length}人）</b></summary><p>${adv.map((id) => `${esc(label(d, id))}(${sc.scores[id]})`).join('、')}</p></details>`
+      + pressPanel(d, 'ExR2', rehearsal)
+      + `<div class="row" style="margin-top:10px"><button class="btn warn" data-act="uncreate" data-stage="exr" ${exr2.ref.events.length ? 'disabled' : ''}>phase2 をやり直す</button></div>`;
+  }
+  const s = exr1State(d)!;
+  const init = exr1Init(d)!;
+  const res = exr1Result(s);
+  const adv = new Set(res.advancers);
+  const rows = init.entries.map((e, i) => `<tr><td>${e.r1Rank}</td><td>${esc(label(d, e.playerId))}</td>
+    <td><input type="number" class="score" data-chg="exr1score" data-id="${e.playerId}" data-i="${i}" min="0" max="10" step="1" value="${s.scores[e.playerId] ?? ''}" ${s.finalized ? 'disabled' : ''}></td>
+    <td>${s.scores[e.playerId] === undefined ? '' : adv.has(e.playerId) ? '<span class="tag win">進出</span>' : ''}</td></tr>`).join('');
+  const missing = init.entries.filter((e) => s.scores[e.playerId] === undefined).length;
+  return `<div class="panel"><h2>ExR phase1 筆記10問（正解数入力）</h2>
+    <p class="note">正解数 → 1R順位 で並べ、常に上位${res.advancers.length || 12}人が phase2 へ進みます。</p>
+    <div class="row"><button class="btn warn" data-act="exr1-undo" ${d.exr1Events.length && !s.finalized ? '' : 'disabled'}>1手戻す</button>
+      ${s.finalized ? `<span class="banner" style="margin:0">phase1 確定済み</span><button class="btn pri" data-act="make-exr2">phase2 を開始（${adv.size}人）</button>`
+        : `<button class="btn pri" data-act="exr1-finalize" ${canFinalize(s) ? '' : 'disabled'}>phase1 を確定</button><span>${missing ? `未入力 ${missing}人` : '全員入力済み'}</span>`}
+      ${rehearsal ? '<button class="btn" data-act="rh-exr1" ' + (s.finalized ? 'disabled' : '') + '>リハーサル: ランダム入力</button>' : ''}</div>
+    <div class="scroll"><table><thead><tr><th>1R順位</th><th>表示名</th><th>正解数</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+
+export function stageView(d: AppData, tab: Tab, rehearsal: boolean): string {
+  const stage = TAB_STAGE[tab];
+  if (!stage || stage === 'r2') return '';
+  const g = gate(d, stage);
+  if (g) return g;
+  const redo = (st: 'r3' | 'exr' | 'sf' | 'f', started: boolean, t: string) => `<div class="row" style="margin-top:10px"><button class="btn warn" data-act="uncreate" data-stage="${st}" ${started ? 'disabled title="開始済みのためやり直せません"' : ''}>${t}</button></div>`;
+  if (stage === 'r3') {
+    const us = calcUnits(d).filter((u) => u.ref.stage === 'r3');
+    if (!us.length) return courseView(d);
+    const key = selectedKey(d, 'r3')!;
+    return unitTabs(d, 'r3') + pressPanel(d, key, rehearsal) + redo('r3', us.some((u) => u.ref.events.length), 'コース選択に戻る（3R未開始のみ）');
+  }
+  if (stage === 'exr') return exrView(d, rehearsal);
+  const us = calcUnits(d).filter((u) => u.ref.stage === stage);
+  if (!us.length) {
+    return `<div class="panel"><h2>${stage === 'sf' ? 'SF 組分け' : '決勝'}</h2>
+      <p>${stage === 'sf' ? '3R抜け順→1R順位で1〜12番、ExR復活2人を13・14番とし、奇数番→1組、偶数番→2組に分けます。作成後に席の入れ替えができます。' : 'SFの上位2人ずつ（計4人）で決勝を行います。'}</p>
+      <button class="btn pri" data-act="${stage === 'sf' ? 'make-sf' : 'make-f'}">${stage === 'sf' ? 'SF組分けを作成' : '決勝を作成'}</button></div>`;
+  }
+  const key = selectedKey(d, stage)!;
+  let extra = '';
+  if (stage === 'sf') {
+    const locked = us.some((u) => u.ref.events.length);
+    const opts = us.flatMap((u) => u.ref.seats.map((id, i) => `<option value="${u.ref.key},${i}">${esc(u.ref.label)} 席${i + 1} ${esc(label(d, id))}</option>`)).join('');
+    extra = `<details class="panel" style="margin-top:14px"><summary><b>席の入れ替え</b></summary><div class="row" style="margin-top:8px"><select id="swa">${opts}</select> ⇄ <select id="swb">${opts}</select>
+      <button class="btn" data-act="swap-unit" ${locked ? 'disabled title="開始済みのため入れ替え不可"' : ''}>入れ替える</button></div></details>`;
+  }
+  return unitTabs(d, stage) + pressPanel(d, key, rehearsal) + extra + redo(stage, us.some((u) => u.ref.events.length), 'やり直す（未開始のみ）');
+}
+
+// ---------- 操作 ----------
+export interface StageResult { data: AppData; snap?: string; cues?: DisplayCue[] }
+
+/** stage 系の操作。該当しなければ undefined。生成された data を main.ts 側が set() する */
+export function stageAct(d: AppData, act: string, el: HTMLElement): StageResult | undefined {
+  const u = el.dataset.u;
+  const ev = (e: Parameters<typeof uDispatch>[2]) => ({ data: uDispatch(d, u!, e) });
+  switch (act) {
+    case 'unit-sel': return { data: { ...d, ui: { ...d.ui, unit: { ...(d.ui.unit ?? {}), [el.dataset.stage!]: u! } } } };
+    case 'ans': return ev({ type: el.dataset.ev as 'correct' | 'wrong', playerId: el.dataset.id! });
+    case 'through': return ev({ type: 'through' });
+    case 'abort': return ev({ type: 'abort' });
+    case 'sd-start': return ev({ type: 'sdStart' });
+    case 'env': return ev({ type: 'selectEnvelope', envelopeId: el.dataset.e! });
+    case 'undo': return { data: uUndo(d, u!) };
+    case 'finalize': return { data: uDispatch(d, u!, { type: 'finalize' }), snap: `${calcUnits(d).find((x) => x.ref.key === u)?.ref.label ?? ''} 確定` };
+    case 'unfinalize': return { data: uUnfinalize(d, u!) };
+    case 'timer': {
+      const t = el.dataset.t!;
+      const now = Date.now();
+      if (t === 'timeup') return { data: uDispatch(d, u!, { type: 'timeUp' }) };
+      return { data: uTimer(d, u!, { type: t as 'start' | 'pause' | 'resume', at: now }) };
+    }
+    case 'course-pick': {
+      const s = courseState(d);
+      const k = s?.order.find((id) => !(id in s.chosen));
+      return k ? { data: courseDispatch(d, { type: 'chooseCourse', playerId: k, course: el.dataset.c! }) } : undefined;
+    }
+    case 'course-undo': return { data: courseUndo(d) };
+    case 'roulette': return { data: d, cues: [{ id: newCueId(), group: 0, kind: 'roulette' }] };
+    case 'make-3r': return { data: create3R(d), snap: '3R開始（コース確定）' };
+    case 'exr1-undo': return { data: { ...d, exr1Events: undo(d.exr1Events) } };
+    case 'exr1-finalize': {
+      const i = exr1Init(d);
+      return i ? { data: { ...d, exr1Events: dispatchScore(i, d.exr1Events, { type: 'finalize' }) }, snap: 'ExR phase1 確定' } : undefined;
+    }
+    case 'make-exr2': return { data: createExr2(d), snap: 'ExR phase2 開始' };
+    case 'make-sf': return { data: createSF(d), snap: 'SF組分け作成' };
+    case 'make-f': return { data: createF(d), snap: '決勝作成' };
+    case 'uncreate': return { data: uncreate(d, el.dataset.stage as 'r3' | 'exr' | 'sf' | 'f') };
+    case 'swap-unit': {
+      const p = (id: string) => { const [k, i] = (document.getElementById(id) as HTMLSelectElement).value.split(','); return [k, Number(i)] as [string, number]; };
+      return { data: swapUnitSeats(d, p('swa'), p('swb')) };
+    }
+  }
+  return undefined;
+}
+
+export function commitExr1Score(d: AppData, id: string, score: number): AppData {
+  const i = exr1Init(d);
+  return i ? { ...d, exr1Events: dispatchScore(i, d.exr1Events, { type: 'setScore', playerId: id, score }) } : d;
+}
+export function loadEnvelopes(d: AppData, text: string): AppData {
+  const used = calcUnits(d).some((u) => u.state.envelopes.some((e) => e.used));
+  if (used) throw new Error('封筒をすでに使っているため、読み込み直せません');
+  return { ...d, envelopes: parseEnvelopesCsv(parseCsv(text)) };
+}

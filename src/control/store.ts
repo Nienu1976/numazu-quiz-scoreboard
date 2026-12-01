@@ -2,7 +2,7 @@
 import {
   apply, createRound, init1R, replay, replayScore, rank1R, canFinalize, modGroups, currentQuestionNo, questionBaseAfter, QUESTION_BASE_PAPER,
   PLATE_INITIAL_O, undo, unfinalize, dispatch, dispatchScore,
-  type Event, type RoundInit, type RoundState, type ScoreRoundState,
+  type Event, type PressKind, type RoundInit, type RoundState, type ScoreRoundState, type TimerEvent,
 } from '../engine';
 import type { ParsedPlayer } from './csv';
 import { getMode, storageKeyOf } from './mode';
@@ -11,7 +11,10 @@ export interface Player {
   id: string; entryNo: number; displayName: string; affiliation: string;
   realName: string; kana: string; contact: string; absent: boolean;
 }
-export type Tab = 'players' | 'r1' | 'r2';
+export type Tab = 'players' | 'r1' | 'r2' | 'r3' | 'exr' | 'sf' | 'f';
+export interface EnvelopeDef { id: string; questionNo: number; initial: string }
+/** 3R以降の対戦ユニット（コース・ExR2・SF各組・F） */
+export interface Unit { id: string; kind: PressKind; label: string; seats: string[]; events: Event[]; seatsToWin?: number; timer: TimerEvent[] }
 
 export interface AppData {
   v: 1;
@@ -24,13 +27,21 @@ export interface AppData {
   r2Events: Event[][];
   /** 2R の組のプレイ順（groups の添字）。通し問題番号はこの順に積み上げる */
   r2Order: number[];
-  ui: { tab: Tab; group: number };
+  /** 3R コース選択（chooseCourse イベント列） */
+  courseEvents: Event[];
+  /** 3R〜F の対戦ユニット（作成順＝プレイ順）。2R は groups/r2Events 側 */
+  units: Unit[];
+  /** ExR phase1（正解数入力） */
+  exr1Events: Event[];
+  /** 3R-C の封筒（問題番号＋冒頭1単語） */
+  envelopes: EnvelopeDef[];
+  ui: { tab: Tab; group: number; unit?: Record<string, string> };
 }
 
 export const STORAGE_KEY = 'numazu-quiz-control-v1';
 
 export const emptyData = (): AppData => ({
-  v: 1, nextNo: 1, players: [], r1Events: [], groupCount: 5, groups: null, r2Events: [], r2Order: [], ui: { tab: 'players', group: 0 },
+  v: 1, nextNo: 1, players: [], r1Events: [], groupCount: 5, groups: null, r2Events: [], r2Order: [], courseEvents: [], units: [], exr1Events: [], envelopes: [], ui: { tab: 'players', group: 0 },
 });
 
 /** 保存データ（localStorage・バックアップJSON・IndexedDB共通）を検証して AppData に整える。不正なら null */
@@ -110,39 +121,12 @@ export function swapSeats(d: AppData, a: [number, number], b: [number, number]):
   return { ...d, groups };
 }
 
-function r2InitWith(d: AppData, gi: number, questionBase: number): RoundInit | null {
-  if (!d.groups?.[gi]) return null;
-  const rk = rank1R(r1State(d));
-  return {
-    kind: '2R',
-    questionBase,
-    entries: d.groups[gi].map((id) => {
-      const plate = rk.plates[id];
-      return { playerId: id, r1Rank: rk.ranks[id] ?? 999, initialO: plate ? PLATE_INITIAL_O[plate] : 0 };
-    }),
-  };
-}
 /** 組のプレイ順（r2Order。欠けていれば添字順で補う） */
 export function playOrder(d: AppData): number[] {
   const n = d.groups?.length ?? 0;
   const o = (d.r2Order ?? []).filter((g) => g >= 0 && g < n);
   for (let i = 0; i < n; i++) if (!o.includes(i)) o.push(i);
   return o;
-}
-/** 通し問題番号の起点: プレイ順で直前のユニットの終了時点（最初の組は100→101番から） */
-export function r2Base(d: AppData, gi: number): number {
-  let base = QUESTION_BASE_PAPER;
-  for (const g of playOrder(d)) {
-    if (g === gi) return base;
-    const init = r2InitWith(d, g, base);
-    base = init ? questionBaseAfter(replay(init, d.r2Events[g] ?? [])) : base;
-  }
-  return base;
-}
-export const r2Init = (d: AppData, gi: number): RoundInit | null => r2InitWith(d, gi, r2Base(d, gi));
-export function r2QuestionNo(d: AppData, gi: number): number | null {
-  const s = r2State(d, gi);
-  return s ? currentQuestionNo(s) : null;
 }
 /** プレイ順の入れ替え（1つでも開始済みなら不可） */
 export function moveInOrder(d: AppData, gi: number, dir: -1 | 1): AppData {
@@ -154,23 +138,117 @@ export function moveInOrder(d: AppData, gi: number, dir: -1 | 1): AppData {
   [o[i], o[j]] = [o[j], o[i]];
   return { ...d, r2Order: o };
 }
-export function r2State(d: AppData, gi: number): RoundState | null {
-  const init = r2Init(d, gi);
-  return init ? replay(init, d.r2Events[gi] ?? []) : null;
+
+// ---- 早押しユニット共通（2R各組・3R各コース・ExR2・SF各組・F を同じ形で扱う） ----
+export type Stage = 'r2' | 'r3' | 'exr' | 'sf' | 'f';
+export interface PressRef {
+  key: string; kind: PressKind; label: string; stage: Stage;
+  seats: string[]; events: Event[]; seatsToWin?: number; timer: TimerEvent[];
+}
+const stageOfKind = (k: PressKind): Stage => (k === '2R' ? 'r2' : k.startsWith('3R') ? 'r3' : k === 'ExR2' ? 'exr' : k === 'SF' ? 'sf' : 'f');
+export const stageOfTab = (t: Tab): Stage | null => (t === 'players' || t === 'r1' ? null : (t as Stage));
+
+/** プレイ順（2R→3R→ExR→SF→F）に並べた全ユニット。通し問題番号はこの順に連結する */
+export function pressRefs(d: AppData): PressRef[] {
+  const r2: PressRef[] = d.groups
+    ? playOrder(d).map((gi) => ({ key: `2R:${gi}`, kind: '2R' as const, label: `第${gi + 1}組`, stage: 'r2' as const, seats: d.groups![gi], events: d.r2Events[gi] ?? [], timer: [] }))
+    : [];
+  const rest: PressRef[] = (d.units ?? []).map((u) => ({ key: u.id, kind: u.kind, label: u.label, stage: stageOfKind(u.kind), seats: u.seats, events: u.events, seatsToWin: u.seatsToWin, timer: u.timer ?? [] }));
+  return [...r2, ...rest];
 }
 
-/** 2R のイベント追加。エンジンが状態を変えない（無効）イベントは記録しない（Undoが空振りしないように） */
-export function r2Dispatch(d: AppData, gi: number, ev: Event): AppData {
-  const init = r2Init(d, gi);
-  if (!init) return d;
-  const next = dispatch(init, d.r2Events[gi] ?? [], ev); // 状態が変わるときだけ記録 (R-01)
-  if (next === d.r2Events[gi]) return d;
-  return { ...d, r2Events: d.r2Events.map((e, i) => (i === gi ? next : e)) };
+function initOf(d: AppData, ref: PressRef, questionBase: number): RoundInit {
+  const rk = rank1R(r1State(d));
+  return {
+    kind: ref.kind,
+    questionBase,
+    seatsToWin: ref.seatsToWin,
+    envelopes: ref.kind === '3R-C' ? d.envelopes : undefined,
+    entries: ref.seats.map((id) => {
+      const plate = rk.plates[id];
+      return { playerId: id, r1Rank: rk.ranks[id] ?? 999, initialO: ref.kind === '2R' && plate ? PLATE_INITIAL_O[plate] : 0 };
+    }),
+  };
 }
-export function r2Undo(d: AppData, gi: number): AppData {
-  return { ...d, r2Events: d.r2Events.map((e, i) => (i === gi ? undo(e) : e)) };
+
+export interface UnitCalc { ref: PressRef; init: RoundInit; state: RoundState }
+/** 全ユニットを順に再計算（通し問題番号の連結つき） */
+let calcMemo: { deps: unknown[]; out: UnitCalc[] } | null = null;
+export function calcUnits(d: AppData): UnitCalc[] {
+  // 更新は常に不変更新なので、元データの参照が同じなら前回の再計算結果を使い回せる
+  const deps = [d.players, d.r1Events, d.groups, d.r2Events, d.r2Order, d.units, d.envelopes];
+  if (calcMemo && calcMemo.deps.every((x, i) => x === deps[i])) return calcMemo.out;
+  let base = QUESTION_BASE_PAPER;
+  const out = pressRefs(d).map((ref) => {
+    const init = initOf(d, ref, base);
+    const state = replay(init, ref.events);
+    base = questionBaseAfter(state);
+    return { ref, init, state };
+  });
+  calcMemo = { deps, out };
+  return out;
 }
-export function r2Unfinalize(d: AppData, gi: number): AppData {
-  return { ...d, r2Events: d.r2Events.map((e, i) => (i === gi ? unfinalize(e) : e)) };
+export const unitCalc = (d: AppData, key: string): UnitCalc | undefined => calcUnits(d).find((u) => u.ref.key === key);
+export const uState = (d: AppData, key: string): RoundState | null => unitCalc(d, key)?.state ?? null;
+export const uQuestionNo = (d: AppData, key: string): number | null => {
+  const s = uState(d, key);
+  return s ? currentQuestionNo(s) : null;
+};
+
+function withEvents(d: AppData, key: string, events: Event[], timer?: TimerEvent[]): AppData {
+  const m = /^2R:(\d+)$/.exec(key);
+  if (m) return { ...d, r2Events: d.r2Events.map((e, i) => (i === Number(m[1]) ? events : e)) };
+  return { ...d, units: d.units.map((u) => (u.id === key ? { ...u, events, timer: timer ?? u.timer } : u)) };
 }
+/** イベント追加。エンジンが状態を変えない（無効）入力は記録しない（Undoが空振りしないように） */
+export function uDispatch(d: AppData, key: string, ev: Event): AppData {
+  const c = unitCalc(d, key);
+  if (!c) return d;
+  const next = dispatch(c.init, c.ref.events, ev);
+  return next === c.ref.events ? d : withEvents(d, key, next);
+}
+export function uUndo(d: AppData, key: string): AppData {
+  const c = unitCalc(d, key);
+  return c ? withEvents(d, key, undo(c.ref.events)) : d;
+}
+/** 確定取消できるのは、受け取り先（後続の段階）にまだ何も作られていないときだけ（rules_spec §1.2/§11） */
+export function canUnfinalizeUnit(d: AppData, key: string): boolean {
+  const order: Stage[] = ['r2', 'r3', 'exr', 'sf', 'f'];
+  const me = pressRefs(d).find((r) => r.key === key);
+  if (!me) return false;
+  const idx = order.indexOf(me.stage);
+  if (pressRefs(d).some((r) => order.indexOf(r.stage) > idx)) return false;
+  if (idx === 0 && d.courseEvents.length) return false;
+  if (idx <= 1 && d.exr1Events.length) return false;
+  return true;
+}
+export function uUnfinalize(d: AppData, key: string): AppData {
+  const c = unitCalc(d, key);
+  return c && canUnfinalizeUnit(d, key) ? withEvents(d, key, unfinalize(c.ref.events)) : d;
+}
+/** SF タイマー操作（Undo対象外。イベント列とは別保存） */
+export function uTimer(d: AppData, key: string, te: TimerEvent): AppData {
+  const c = unitCalc(d, key);
+  return c ? withEvents(d, key, c.ref.events, [...c.ref.timer, te]) : d;
+}
+
+// ---- 2R 互換API（添字で呼ぶ） ----
+export const r2Key = (gi: number) => `2R:${gi}`;
+export const r2State = (d: AppData, gi: number) => uState(d, r2Key(gi));
+export const r2QuestionNo = (d: AppData, gi: number) => uQuestionNo(d, r2Key(gi));
+export const r2Dispatch = (d: AppData, gi: number, ev: Event) => uDispatch(d, r2Key(gi), ev);
+export const r2Undo = (d: AppData, gi: number) => uUndo(d, r2Key(gi));
+export const r2Unfinalize = (d: AppData, gi: number) => uUnfinalize(d, r2Key(gi));
 export { createRound };
+
+/** 3R以降のユニットの席入れ替え（両方とも未開始のときだけ） */
+export function swapUnitSeats(d: AppData, a: [string, number], b: [string, number]): AppData {
+  const ua = d.units.find((u) => u.id === a[0]);
+  const ub = d.units.find((u) => u.id === b[0]);
+  if (!ua || !ub || ua.events.length || ub.events.length) return d;
+  const sa = [...ua.seats], sb = ua === ub ? sa : [...ub.seats];
+  const t = sa[a[1]];
+  sa[a[1]] = sb[b[1]];
+  sb[b[1]] = t;
+  return { ...d, units: d.units.map((u) => (u === ua ? { ...u, seats: sa } : u === ub ? { ...u, seats: sb } : u)) };
+}

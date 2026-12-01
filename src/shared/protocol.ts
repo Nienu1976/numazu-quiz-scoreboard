@@ -15,14 +15,39 @@ export interface DisplaySeat {
   isHolder: boolean; // 2R 連答権
 }
 
+/** 2R以外の早押しラウンド（3R-A/B/C・ExR phase2・SF・F）の座席。stage 'round' で送る */
+export interface DisplayRoundSeat extends DisplaySeat { score: number; c: number; w: number; rest: number; isSelector: boolean }
+export interface DisplayRound {
+  kind: '3R-A' | '3R-B' | '3R-C' | 'ExR2' | 'SF' | 'F';
+  unitKey: string; label: string; unitIndex: number; unitCount: number;
+  phase: 'main' | 'needSD' | 'sd' | 'done';
+  seatsToWin: number; winCount: number; questionCount: number; questionNo: number;
+  seats: DisplayRoundSeat[];
+  sdPlayers: number[]; finalRanking: number[] | null;
+  /** 3R-C: 封筒（問題番号＋冒頭1単語）。used=出題済み、current=いま出題中 */
+  envelopes?: { id: string; questionNo: number; initial: string; used: boolean; current: boolean }[];
+  /** SF: 残り時間。表示側は remainingMs を sentAt 時点の値として、running の間ローカルで減らす */
+  timer?: { started: boolean; running: boolean; timeUp: boolean; inputClosed: boolean; remainingMs: number; sentAt: number };
+}
+/** 3R コース選択の状態 */
+export interface DisplayCourse {
+  capacity: number; chosenCount: number; total: number;
+  nextChooser: { displayName: string; affiliation: string } | null;
+  courses: { id: 'A' | 'B' | 'C'; name: string; remaining: number; members: { displayName: string; affiliation: string }[] }[];
+}
+export interface DisplayExr1 { finalized: boolean; advancers: { displayName: string; affiliation: string }[] }
+
 export interface DisplayR1Row { rank: number; displayName: string; affiliation: string; plate: PlateKey }
 
 export interface DisplayPayload {
   v: 1;
   at: number;
-  stage: 'idle' | 'r1' | 'r2';
+  stage: 'idle' | 'r1' | 'r2' | 'course' | 'exr1' | 'round';
   /** 1R 確定後のみ rows が入る（確定前に順位を漏らさない） */
   r1?: { finalized: boolean; rows: DisplayR1Row[] };
+  round?: DisplayRound;
+  course?: DisplayCourse;
+  exr1?: DisplayExr1;
   r2?: {
     groupIndex: number;
     groupCount: number;
@@ -52,7 +77,9 @@ export type CueKind =
   | 'lose'      // 失格（沈む）
   | 'win'       // 勝ち抜け（この操作で○を取って勝った）
   | 'autoWin'   // 残り枠以下で自動勝ち抜け
-  | 'groupEnd'; // 組終了の帯
+  | 'groupEnd'  // 組終了の帯
+  | 'roulette'  // 3R コース選択: ルーレット演出を流す（中身は表示側）
+  | 'timeUp';   // SF タイムアップ
 export interface DisplayCue { id: string; group: number; kind: CueKind; seat?: number }
 
 /**
