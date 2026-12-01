@@ -36,6 +36,7 @@ const RULES: Record<string, { no: string; title: string; rules: [string, string,
   '3R-A': { no: '3R-A', title: '7up-down', rules: [['○＋1', '正解'], ['×→0', '誤答で0に戻る'], ['7点', '勝ち抜け'], ['2×', '失格']] },
   '3R-B': { no: '3R-B', title: '7by7', rules: [['正×誤', '得点'], ['○ 正解P＋1', '初期 0'], ['× 誤答P−1', '初期 7'], ['3', '誤答Pで失格']] },
   ExR2: { no: 'ExR', title: '敗者復活　脱落式筆記　第2部', rules: [['4○', '勝ち抜け'], ['1×', '失格']] },
+  '3R-C': { no: '3R-C', title: 'Initial7', rules: [['7○', '勝ち抜け'], ['3×', '失格'], ['前問正解者', '次の封筒を選ぶ', 'dk']] },
   SF: { no: 'SF', title: '準決勝　7分間タイムレース', rules: [['○＋1', '正解'], ['×−1', '誤答'], ['2人', '終了時の上位が勝ち抜け']] },
   F: { no: 'F', title: '決勝　10○2休', rules: [['10○', '優勝'], ['×', '2問休み']] },
   SD: { no: 'SD', title: 'サドンデス', rules: [['1問', '正解で勝ち抜け'], ['1×', '失格']] },
@@ -96,7 +97,7 @@ const gate = new CueGate();
 function onState(p: DisplayPayload, cues?: DisplayCue[]) {
   const d = gate.handle(p, cues);
   if (d.mode === 'ignore') return; // 再生済みの演出の重複受信
-  const R3D = new Set(['3R-A', '3R-B', 'ExR2', 'F', 'SF']);
+  const R3D = new Set(['3R-A', '3R-B', 'ExR2', 'F', 'SF', '3R-C']);
   if (p.stage === 'round' && p.round && R3D.has(p.round.kind) && !/[?&]flat=1/.test(location.search)) {
     // 札が並ぶ画面は3D（2Rと同じ札・正面カメラ）。?flat=1 で2Dのフォールバック表示
     introView.el.classList.remove('on');
@@ -113,10 +114,13 @@ function onState(p: DisplayPayload, cues?: DisplayCue[]) {
     plain.classList.remove('on');
     hd.style.display = 'none';
     $('flash').style.visibility = 'hidden';
-    view.setActive(false);
+    if (!p.course) view.setActive(false);
     introView.el.classList.remove('on');
     roundsView.el.classList.add('on');
     const cues = d.mode === 'play' ? d.cues : undefined;
+    // コース選択は 3D の桟橋（下段）＋2D HUD。それ以外の 2D 画面は3Dキャンバスを使わない
+    if (p.course) { view.setActive(true); view.applyCourse(p.course); }
+    roundsView.el.classList.toggle('c3d', !!p.course);
     if (p.round) roundsView.round(p.round, cues);
     else if (p.course) roundsView.course(p.course, cues);
     else if (p.exr1) roundsView.exr1(p.exr1);

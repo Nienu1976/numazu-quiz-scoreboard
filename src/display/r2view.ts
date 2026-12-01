@@ -5,8 +5,8 @@ import './three3d/models.js';
 import * as THREE from 'three';
 import { gsap as G } from 'gsap';
 import { createChampion } from './champion';
-import { clockTower } from './three3d/models_extra';
-import type { DisplayCue, DisplayPayload, DisplayRound, PlateKey } from '../shared/protocol';
+import { clockTower, fishBoxShelf, pierWithPosts, tideGauge } from './three3d/models_extra';
+import type { DisplayCourse, DisplayCue, DisplayPayload, DisplayRound, PlateKey } from '../shared/protocol';
 
 type R2 = NonNullable<DisplayPayload['r2']>;
 
@@ -17,13 +17,15 @@ const LOSE = 2;
 const PLATE_C: Record<PlateKey, string> = { red: 'r', blue: 'b', yellow: 'y', green: 'g' };
 const pad = (i: number) => String(i + 1).padStart(2, '0');
 
-interface P { champRank?: number; kind?: string; score: number; cc: number; w: number; rest: number; sd: boolean; sdDim: boolean; n: string; k: string; c: string; o: number; x: number; st: 'play' | 'win' | 'out'; rank: number; holder: boolean }
+interface P { selector?: boolean; topRed?: boolean; champRank?: number; kind?: string; score: number; cc: number; w: number; rest: number; sd: boolean; sdDim: boolean; n: string; k: string; c: string; o: number; x: number; st: 'play' | 'win' | 'out'; rank: number; holder: boolean }
 
 export interface R2View {
   /** cues が無ければ状態だけで即時反映（演出なし）。ある場合のみ、その演出を再生する */
   apply(r2: R2, cues?: DisplayCue[]): void;
   /** 3R-A / 3R-B / ExR2 / F とサドンデス（札が並ぶ画面）を3Dで表示 */
   applyRound(r: DisplayRound, cues?: DisplayCue[]): void;
+  /** コース選択: 桟橋と係船杭（選ばれた人数ぶん点灯）。名前などの読み物は2D HUD */
+  applyCourse(c: DisplayCourse): void;
   resize(): void;
   setActive(on: boolean): void;
 }
@@ -75,7 +77,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
 
   function buildRigs(n: number, scale = 1) {
     rigs.forEach((r) => scene.remove(r.root));
-    const perMax = curKind === 'SF' ? 7 : 6;
+    const perMax = curKind === 'SF' ? 7 : curKind === '3R-C' ? 10 : 6;
     const rows = Math.ceil(n / perMax);
     rigs = S.map((p, i) => {
       const rig = HM.createCardRig(shared, p, i, LOSE);
@@ -83,8 +85,15 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
       const row = Math.floor(i / per);
       const inRow = Math.min(per, n - row * per);
       const col = i % per;
-      rig.root.position.set((col - (inRow - 1) / 2) * 1.98 * scale, rows === 1 ? (curKind === 'SF' ? -1.3 : -0.6) : row === 0 ? 0.85 : -2.05, 0);
+      rig.root.position.set((col - (inRow - 1) / 2) * 1.98 * scale, rows === 1 ? (curKind === 'SF' ? -1.3 : curKind === '3R-C' ? -2.0 : -0.6) : row === 0 ? 0.85 : -2.05, 0);
       rig.root.scale.setScalar(scale);
+      if (curKind === '3R-A') {
+        // 潮位標（7段）: 札の右の隙間に小さく置く。×で0へ落ちる
+        const gauge = tideGauge();
+        gauge.scale.setScalar(0.25); gauge.position.set(0.99, -0.55, 0.08);
+        rig.motionGroup.add(gauge);
+        rig.gauge = gauge; rig.gaugeLevel = -1;
+      }
       scene.add(rig.root);
       return rig;
     });
@@ -103,7 +112,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     const p = S[i]!, rig = rigs[i];
     const reach = reachOf(i);
     if (front) {
-      const key = `${p.n}|${p.k}|${p.c}|${p.holder}|${p.st === 'win'}|${reach}|${p.sd}`;
+      const key = `${p.n}|${p.k}|${p.c}|${p.holder}|${p.st === 'win'}|${reach}|${p.sd}|${p.selector ?? ''}|${p.topRed ?? ''}`;
       if (rig.lastFrontKey !== key) {
         HT.drawCardFront(rig.frontCanvas, p, i, p.holder, p.st === 'win', reach);
         rig.frontTex.needsUpdate = true;
@@ -117,6 +126,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
         rig.tagTex.needsUpdate = true;
         rig.lastTagKey = key;
       }
+      if (rig.gauge && !rig.gaugeBusy && rig.gaugeLevel !== p.score) { rig.gauge.userData.setLevel(Math.max(0, Math.min(7, p.score))); rig.gaugeLevel = p.score; }
     }
   }
 
@@ -241,6 +251,15 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
         if (final) endShow();
       });
   }
+  function dropGauge(i: number) {
+    const rig = rigs[i];
+    if (!rig?.gauge || fast()) return;
+    const from = rig.gaugeLevel as number, to = S[i]!.score;
+    if (from <= to) return;
+    rig.gaugeBusy = true;
+    const o = { v: from };
+    G.to(o, { v: to, duration: 0.5, ease: 'power2.in', onUpdate: () => rig.gauge.userData.setLevel(Math.round(o.v)), onComplete: () => { rig.gaugeBusy = false; rig.gaugeLevel = to; rig.gauge.userData.setLevel(to); } });
+  }
   function sink(i: number) {
     const rig = rigs[i];
     syncMast(i);
@@ -262,8 +281,8 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     }));
   }
 
-  interface Model { timeUp?: boolean; champ?: { order: number[]; step: number }; kind: string; label: string; phase: R2['phase']; sdRemaining?: number; seatsToWin: number; winCount: number; seats: P[]; questionNo: number }
-  const REST_SCALE = (n: number, kind: string) => (kind === 'F' && n <= 4 ? 1.4 : kind === 'SF' ? 0.85 : 1);
+  interface Model { envelopes?: { initial: string; used: boolean; current: boolean }[]; timeUp?: boolean; champ?: { order: number[]; step: number }; kind: string; label: string; phase: R2['phase']; sdRemaining?: number; seatsToWin: number; winCount: number; seats: P[]; questionNo: number }
+  const REST_SCALE = (n: number, kind: string) => (kind === 'F' && n <= 4 ? 1.4 : kind === 'SF' ? 0.85 : kind === '3R-C' ? 0.6 : 1);
   const champ = createChampion({
     scene, stage, rigs: () => rigs, lite: () => lite,
     setRank: (seat, rank) => { if (S[seat]) { S[seat]!.champRank = rank; syncTex(seat, false, true); } },
@@ -271,7 +290,35 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
   });
   let champKey = '';
   let tower: ReturnType<typeof clockTower> | null = null;
-  const syncExtras = (kind: string, timeUp: boolean) => {
+  let rack: ReturnType<typeof fishBoxShelf> | null = null;
+  let pier: ReturnType<typeof pierWithPosts> | null = null;
+  const syncExtras = (kind: string, timeUp: boolean, envs?: { initial: string; used: boolean; current: boolean }[]) => {
+    if (kind !== 'COURSE' && pier) { scene.remove(pier); pier = null; }
+    if (kind === 'COURSE' && !pier) {
+      pier = pierWithPosts();
+      const bb = new THREE.Box3().setFromObject(pier);
+      const sc = Math.min(9 / (bb.max.x - bb.min.x), 2.2 / (bb.max.y - bb.min.y));
+      pier.scale.setScalar(sc);
+      pier.position.set(-((bb.max.x + bb.min.x) / 2) * sc, -3.3 - bb.min.y * sc, 0);
+      scene.add(pier);
+    }
+    if (kind === '3R-C' && envs?.length) {
+      if (!rack) {
+        rack = fishBoxShelf(envs.map((e) => e.initial));
+        const bb = new THREE.Box3().setFromObject(rack);
+        const sc = Math.min(11.2 / (bb.max.x - bb.min.x), 2.6 / (bb.max.y - bb.min.y));
+        rack.scale.setScalar(sc);
+        rack.position.set(-((bb.max.x + bb.min.x) / 2) * sc, -1.0 - bb.min.y * sc, -0.4);
+        scene.add(rack);
+      }
+      envs.forEach((e, k) => {
+        const env = rack!.userData.envelopes[k]; if (!env) return;
+        env.setLetter?.(e.initial); env.setDone(e.used);
+        env.group.position.z = env.homePosition.z + (e.current ? 0.9 : 0);
+        env.setOpen(e.current ? 1 : 0);
+      });
+    }
+    if (kind !== '3R-C' && rack) { scene.remove(rack); rack = null; }
     if (kind === 'SF' && !tower) { tower = clockTower(); tower.position.set(-5.4, -1.3, -1.4); tower.scale.setScalar(0.65); scene.add(tower); }
     if (kind !== 'SF' && tower) { scene.remove(tower); tower = null; }
     tower?.userData.setLamp?.(timeUp);
@@ -297,7 +344,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     curKind = m.kind;
     doneNow = m.phase === 'done' && !m.champ; // 優勝演出中は「終了」帯を出さない
     if (!sameLayout || (champ.active() && !m.champ)) buildRigs(m.seats.length, scale);
-    syncExtras(m.kind, !!m.timeUp);
+    syncExtras(m.kind, !!m.timeUp, m.envelopes);
     if (champ.active() && !m.champ) champ.clear();
     if (m.champ) {
       // 優勝演出（F）。決着の cue のときだけ ①〜⑤、champNext のときだけ ⑥⑦ を再生。それ以外は静止レイアウトで即時反映
@@ -333,18 +380,24 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
       switch (c.kind) {
         case 'correct':
         case 'rentou2': {
-          const pop = () => popBanner(i, c.kind === 'rentou2' ? '連答 +2' : '+1', c.kind === 'rentou2' ? 'ren' : false);
+          const pop = () => (curKind === '3R-B' ? popBanner(i, `正${S[i]!.cc} × 誤${S[i]!.w} ＝ ${S[i]!.cc * S[i]!.w}`, 'ren') : popBanner(i, c.kind === 'rentou2' ? '連答 +2' : '+1', c.kind === 'rentou2' ? 'ren' : false));
           if (S[i]!.st === 'win') { hop(i); pop(); }
           else { flipTag(i); hop(i); if (!has('reach', i)) pop(); }
           break;
         }
         case 'reach': reachShow(i); break;
         case 'wrong':
+          dropGauge(i);
           syncTex(i, false, true);
+          if (curKind === '3R-B' && !fast()) popBanner(i, `正${S[i]!.cc} × 誤${S[i]!.w} ＝ ${S[i]!.cc * S[i]!.w}`, 'ren');
           if (curKind === '3R-A') { popBanner(i, '×　0点に戻る', false); if (!fast()) G.timeline().to(rigs[i].motionGroup.position, { y: -0.14, duration: 0.25, ease: 'power2.in' }).to(rigs[i].motionGroup.position, { y: 0, duration: 0.5, ease: 'bounce.out' }); }
           if (!fast()) G.fromTo(rigs[i].motionGroup.position, { x: -0.14 }, { x: 0, duration: 0.45, ease: 'elastic.out(1.4, 0.2)' });
           break;
         case 'lose': sink(i); break;
+        case 'timeUp':
+          // SF タイムアップ: 全札が0.3秒止まる（上位2枚の帯は赤＝状態で反映済み）
+          if (!fast()) { G.globalTimeline.timeScale(0.0001); timers.push(window.setTimeout(() => G.globalTimeline.timeScale(1), 300)); }
+          break;
         case 'win': winShow(i, i === lastWin && endShowNow); break;
         case 'autoWin': {
           const k = wins.indexOf(i) - (hasReal ? 1 : 0);
@@ -370,12 +423,29 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     const seats: P[] = r.seats.map((s) => ({
       kind: r.kind, sd: sdOn && r.sdPlayers.includes(s.seatNo), sdDim: sdOn && !r.sdPlayers.includes(s.seatNo),
       n: s.displayName, k: '', c: s.plate ? PLATE_C[s.plate] : 'g',
-      o: s.o, x: s.x, st: s.status, rank: s.winOrder ?? 0, holder: false, score: s.score, cc: s.c, w: s.w, rest: s.rest,
+      o: s.o, x: s.x, st: s.status, rank: s.winOrder ?? 0, holder: false, score: s.score, cc: s.c, w: s.w, rest: s.rest, selector: s.isSelector,
     }));
+    if (r.kind === 'SF' && r.timer?.timeUp) {
+      const sorted = [...r.seats].sort((a, b) => b.score - a.score);
+      if (!(sorted.length > 2 && sorted[1]!.score === sorted[2]!.score)) sorted.slice(0, 2).forEach((t) => { const k = r.seats.indexOf(t); if (seats[k]) seats[k]!.topRed = true; });
+    }
     const winner = r.seats.findIndex((s) => s.status === 'win');
     const order = (r.finalRanking ?? []).map((no) => r.seats.findIndex((s) => s.seatNo === no)).filter((i) => i >= 0);
     const isChamp = r.kind === 'F' && r.phase === 'done' && winner >= 0 && order.length === r.seats.length && order[0] === winner;
-    applyCore({ timeUp: !!r.timer?.timeUp, kind: r.kind, label: r.label, phase: r.phase, sdRemaining: r.sdRemaining, seatsToWin: r.seatsToWin, winCount: r.winCount, seats, questionNo: r.questionNo, ...(isChamp ? { champ: { order, step: r.champStep ?? 0 } } : {}) }, cues);
+    applyCore({ envelopes: r.envelopes, timeUp: !!r.timer?.timeUp, kind: r.kind, label: r.label, phase: r.phase, sdRemaining: r.sdRemaining, seatsToWin: r.seatsToWin, winCount: r.winCount, seats, questionNo: r.questionNo, ...(isChamp ? { champ: { order, step: r.champStep ?? 0 } } : {}) }, cues);
+  }
+
+  function applyCourse(c: DisplayCourse) {
+    hud.config?.('COURSE', 0);
+    if (champ.active()) champ.clear();
+    rigs.forEach((r) => scene.remove(r.root));
+    rigs = []; S = []; curKind = 'COURSE'; doneNow = false;
+    syncExtras('COURSE', false);
+    const colors = ['#d61434', '#2260cc', '#209954'];
+    c.courses.forEach((k, ci) => {
+      const bl = pier?.userData.courses?.[ci]?.bollards ?? [];
+      bl.forEach((b: any, i: number) => b.setOccupied(i < k.members.length, colors[ci]));
+    });
   }
 
   /* ---- 描画ループ ---- */
@@ -431,6 +501,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
   }
   return {
     applyRound(r: DisplayRound, cues?: DisplayCue[]) { applyRound(r, cues); afterApply(); },
+    applyCourse,
     apply(r2: R2, cues?: DisplayCue[]) { apply(r2, cues); afterApply(); },
     resize,
     setActive,

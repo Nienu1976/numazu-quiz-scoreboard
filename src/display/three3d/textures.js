@@ -94,7 +94,7 @@ function drawFit(ctx, text, x, y, maxW, size, minSize) {
     // 上部金属プレート帯
     const bandH = 112;
     // 決勝(F)の優勝者は帯が赤に変わる
-    const champ = isWin && player.kind === 'F';
+    const champ = (isWin && player.kind === 'F') || !!player.topRed;
     ctx.fillStyle = champ ? PALETTE.aka : plate.bg;
     ctx.fillRect(0, 0, w, bandH);
 
@@ -161,6 +161,21 @@ function drawFit(ctx, text, x, y, maxW, size, minSize) {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('リーチ!', rx + rw / 2, ry + rh / 2 + 2);
+    }
+
+    // 3R-C: 次の選択者は黄色い札（連答権の緑とは別）
+    if (player.selector) {
+      const sw = 200, sh = 54, sx = w - sw - 24, sy = 322;
+      ctx.fillStyle = '#f0b400';
+      ctx.fillRect(sx, sy, sw, sh);
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = '#000000';
+      ctx.strokeRect(sx, sy, sw, sh);
+      ctx.fillStyle = '#141414';
+      ctx.font = '400 34px "Dela Gothic One", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('選択者', sx + sw / 2, sy + sh / 2 + 2);
     }
 
     // サドンデス対象者の印（左下・名前の下）
@@ -283,7 +298,7 @@ function drawFit(ctx, text, x, y, maxW, size, minSize) {
       ctx.fillText(unit, 28 + nw + 10, h - 38);
     };
     const xboxes = (n, on, size) => {
-      const gap = 18;
+      const gap = n >= 3 ? 14 : 18;
       const bx = w - size - 26;
       for (let k = 0; k < n; k++) {
         const by = 28 + k * (size + gap);
@@ -306,6 +321,7 @@ function drawFit(ctx, text, x, y, maxW, size, minSize) {
     };
     if (p.kind === '3R-A') { big(String(p.score), 206, '点'); xboxes(2, p.x, 76); }
     else if (p.kind === 'SF') { big(String(p.score), 206, '点'); }
+    else if (p.kind === '3R-C') { big(String(p.o), 206, '○'); xboxes(3, p.x, 52); }
     else if (p.kind === 'ExR2') { big(String(p.o), 206, '○'); xboxes(1, p.x, 96); }
     else if (p.kind === '3R-B') {
       big(String(p.c * p.w), 170, '点');

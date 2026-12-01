@@ -41,10 +41,10 @@ export function createChampion(o: {
     dispose();
     const name = info.names[info.order[0]!] ?? '';
     flag = taigyoBata(name); flag.position.set(0, 2.4, -1.8); flag.visible = false; root.add(flag);
-    small = taigyoBata(name, 1.6, 0.9); small.visible = false; root.add(small);
+    small = taigyoBata(name, 1.6, 1.1); small.visible = false;
     house = lighthouse(); house.position.set(-5.4, -2.0, -1.2); house.scale.setScalar(1.0); house.visible = false; root.add(house);
     board = signboard('宏大杯'); board.position.set(0, 5, 2.6); board.visible = false; root.add(board);
-    boat = fishingBoat(); boat.visible = false; root.add(boat);
+    boat = fishingBoat(); boat.userData.setPlateText('宏大杯'); boat.visible = false; root.add(boat); boat.userData.attachFlag(small); small.position.set(0.82, 0.35, 0);
     dock = quay(); dock.position.set(0, -3.6, 2.2); dock.visible = false; root.add(dock);
     band = document.createElement('div');
     band.style.cssText = 'position:absolute;left:0;right:0;bottom:0;height:6.5cqw;background:#f6f3ec;color:#141414;display:none;align-items:center;justify-content:center;font:400 3cqw "Dela Gothic One",sans-serif;border-top:.5cqw solid #c8102e;z-index:11';
@@ -80,7 +80,7 @@ export function createChampion(o: {
       rest.forEach((s) => { set(rigs[s], 0, -9, 0, 0.5); });
       boat!.visible = true; boat!.position.set(0.5, -1.5, -1.2); boat!.scale.setScalar(0.8);
       set(rigs[w!], 0.1, -0.15, -0.9, 0.45);
-      flag!.visible = false; small!.visible = true; small!.position.set(1.86, 0.7, -1.2); small!.scale.setScalar(1);
+      flag!.visible = false; small!.visible = true;
       board!.visible = false; dock!.visible = true; house!.visible = true; band!.style.display = 'flex';
     }
     flagWave = step < 2 && !o.lite();
@@ -95,7 +95,7 @@ export function createChampion(o: {
     active: () => on,
     show(info, step) {
       on = true; build(info); ranks(info, step); layout(info, step);
-      const b = house!.userData.beam as THREE.Mesh; b.rotation.z = 0; (b.material as any).opacity = 0.1;
+      const b = house!.userData.beam as THREE.Object3D; b.rotation.z = 0; house!.userData.setBeamStrength(0.4);
     },
     playIntro(info) {
       on = true; build(info);
@@ -110,9 +110,9 @@ export function createChampion(o: {
       // ② 灯台の光: 3往復
       timers.push(window.setTimeout(() => {
         house!.visible = true; beamOn = true; beamAmp = 0.9;
-        const b = house!.userData.beam as THREE.Mesh;
-        (b.material as any).opacity = 0.26;
-        G.fromTo(b.rotation, { z: -0.9 }, { z: 0.9, duration: 0.33, ease: 'sine.inOut', yoyo: true, repeat: 5, onComplete: () => { (b.material as any).opacity = 0.1; G.to(b.rotation, { z: 0, duration: 0.4 }); } });
+        const b = house!.userData.beam as THREE.Object3D;
+        house!.userData.setBeamStrength(1);
+        G.fromTo(b.rotation, { z: -0.9 }, { z: 0.9, duration: 0.33, ease: 'sine.inOut', yoyo: true, repeat: 5, onComplete: () => { house!.userData.setBeamStrength(0.4); G.to(b.rotation, { z: 0, duration: 0.4 }); } });
       }, 1000));
       // ③ 札が前へ（他は下段へ退く）
       timers.push(window.setTimeout(() => {
@@ -168,7 +168,6 @@ export function createChampion(o: {
         G.to(flag!.scale, { x: 0.12, y: 0.12, z: 0.12, duration: 1.8, ease: 'power2.in', onComplete: () => { flag!.visible = false; small!.visible = true; } });
         board!.visible = false;
         timers.push(window.setTimeout(() => { band!.style.display = 'flex'; G.fromTo(band!, { yPercent: 100 }, { yPercent: 0, duration: 0.5, ease: 'power2.out' }); }, 3200));
-        small!.position.set(1.86, 0.7, -1.2);
       }
     },
     clear() { on = false; dispose(); },
