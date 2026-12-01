@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D造形プレビュー（沼津港クイズスコアボード）</title>
+<link rel="stylesheet" href="./assets_3d/fonts/dela-gothic-one.css">
+<link rel="stylesheet" href="./assets_3d/fonts/big-shoulders-700.css">
+<link rel="stylesheet" href="./assets_3d/fonts/big-shoulders-900.css">
+<link rel="stylesheet" href="./assets_3d/fonts/biz-udpgothic-700.css">
+<style>
+:root {
+  color-scheme: dark;
+  --ai: #0e2240;
+  --sea: #0a1a33;
+  --kinari: #f5efe0;
+  --kinari2: #e5dbc2;
+  --shiro: #fcfaf5;
+  --aka: #d61434;
+  --sig: #3ee08f;
+  --ink: #101010;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--sea);
+  color: var(--shiro);
+  font: 14px/1.4 "BIZ UDPGothic", sans-serif;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+header {
+  background: var(--ai);
+  border-bottom: 3px solid var(--aka);
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+header h1 {
+  margin: 0;
+  font: 400 20px "Dela Gothic One", sans-serif;
+  color: var(--shiro);
+}
+.tabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+button {
+  font: 700 12px "BIZ UDPGothic", sans-serif;
+  background: var(--kinari);
+  color: var(--ink);
+  border: 2px solid #000;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+button:hover { background: var(--shiro); }
+button.active {
+  background: var(--aka);
+  color: var(--shiro);
+}
+.stage-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--ai);
+}
+#glCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.hud-info {
+  position: absolute;
+  left: 14px;
+  top: 12px;
+  background: rgba(10, 26, 51, 0.92);
+  border: 2px solid var(--kinari2);
+  padding: 8px 12px;
+  pointer-events: none;
+  max-width: 380px;
+}
+.hud-info h2 {
+  margin: 0 0 4px 0;
+  font: 400 16px "Dela Gothic One", sans-serif;
+}
+.hud-info p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--kinari2);
+}
+.hud-stats {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  background: rgba(10, 26, 51, 0.92);
+  border: 2px solid #000;
+  padding: 6px 10px;
+  font: 700 12px "Big Shoulders Stencil Display", monospace;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+.controls-bar {
+  background: var(--kinari);
+  color: var(--ink);
+  border-top: 2px solid #000;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-height: 46px;
+}
+.controls-bar label {
+  font-weight: 700;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.controls-bar input[type="text"] {
+  font: 700 12px "BIZ UDPGothic", sans-serif;
+  padding: 4px 6px;
+  border: 2px solid #000;
+  background: var(--shiro);
+  color: var(--ink);
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>3D造形プレビュー（11モデル）</h1>
+  <div class="tabs" id="tabs"></div>
+  <button id="resetCamBtn" type="button">正面カメラに戻す</button>
+</header>
+
+<div class="stage-wrap">
+  <canvas id="glCanvas"></canvas>
+  <div class="hud-info" id="hudInfo">
+    <h2 id="infoTitle">全モデル一覧</h2>
+    <p id="infoDesc">ドラッグで角度確認 / ホイールでズーム / 上のタブで個別表示</p>
+  </div>
+  <div class="hud-stats" id="hudStats">TRIS: - / CALLS: -</div>
+</div>
+
+<div class="controls-bar" id="controlsBar"></div>
+
+<script src="./assets_3d/three.min.js"></script>
+<script src="../../../src/display/three3d/models_extra/tairyo_flag.js"></script>
+<script src="../../../src/display/three3d/models_extra/lighthouse_beam.js"></script>
+<script src="../../../src/display/three3d/models_extra/fishing_boat.js"></script>
+<script src="../../../src/display/three3d/models_extra/quay_and_sea.js"></script>
+<script src="../../../src/display/three3d/models_extra/title_sign.js"></script>
+<script src="../../../src/display/three3d/models_extra/pier_and_bollards.js"></script>
+<script src="../../../src/display/three3d/models_extra/rotating_lighthouse.js"></script>
+<script src="../../../src/display/three3d/models_extra/tide_gauge.js"></script>
+<script src="../../../src/display/three3d/models_extra/fishbox_rack_envelopes.js"></script>
+<script src="../../../src/display/three3d/models_extra/harbor_clock_tower.js"></script>
+<script src="../../../src/display/three3d/models_extra/rope.js"></script>
+
+<script>
+(function () {
+  'use strict';
+
+  const EX = window.HarborModelsExtra;
+  const canvas = document.getElementById('glCanvas');
+  const tabsEl = document.getElementById('tabs');
+  const controlsEl = document.getElementById('controlsBar');
+  const infoTitle = document.getElementById('infoTitle');
+  const infoDesc = document.getElementById('infoDesc');
+  const hudStats = document.getElementById('hudStats');
+
+  const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.BasicShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0e2240);
+
+  const camera = new THREE.PerspectiveCamera(30, 16 / 9, 0.1, 120);
+
+  // ライティング（2r_mock_3d.html と同等の明るい正面重視ライティング）
+  const ambientLight = new THREE.AmbientLight(0xffffff, 1.05);
+  scene.add(ambientLight);
+
+  const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+  dirLight.position.set(4, 10, 14);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.set(1024, 1024);
+  scene.add(dirLight);
+
+  const fillLight = new THREE.DirectionalLight(0xeef6ff, 0.45);
+  fillLight.position.set(-5, 3, 10);
+  scene.add(fillLight);
+
+  // 共通トゥーンマップ
+  const toonData = new Uint8Array([205, 205, 205, 255, 235, 235, 235, 255, 255, 255, 255, 255]);
+  const toonMap = new THREE.DataTexture(toonData, 3, 1, THREE.RGBAFormat);
+  toonMap.minFilter = THREE.NearestFilter;
+  toonMap.magFilter = THREE.NearestFilter;
+  toonMap.generateMipmaps = false;
+  toonMap.needsUpdate = true;
+
+  const stageGroup = new THREE.Group();
+  scene.add(stageGroup);
+
+  const MODELS = [
+    {
+      id: 'all',
+      label: '全モデル一覧',
+      desc: '11種類の3D造形を正面から並べて確認できます（ドラッグで回転、ホイールでズーム）',
+      cam: { pos: [0, 2.2, 26], target: [0, 0.5, 0] }
+    },
+    {
+      id: 'flag',
+      label: '1. 大漁旗',
+      desc: 'はためく布メッシュ＋中央の名前差し替え面',
+      cam: { pos: [0, 0.2, 8.2], target: [0, 0, 0] },
+      build: function () { return EX.createTairyoFlag({ name: '沼津 太郎', subtitle: '第50期', toonMap: toonMap }); }
+    },
+    {
+      id: 'lighthouse',
+      label: '2. 灯台と光の帯',
+      desc: '白塔・赤帯の灯台と台形の発光ビーム（スイープ可能）',
+      cam: { pos: [1.8, 2.1, 11.5], target: [1.8, 2.0, 0] },
+      build: function () { return EX.createLighthouseAndBeam({ toonMap: toonMap }); }
+    },
+    {
+      id: 'boat',
+      label: '3. 漁船',
+      desc: '小型漁船（マストに大漁旗などを付け替え可能）',
+      cam: { pos: [0, 1.6, 8.8], target: [0, 1.3, 0] },
+      build: function () { return EX.createFishingBoat({ name: '沼東丸', toonMap: toonMap }); }
+    },
+    {
+      id: 'quay',
+      label: '4. 岸壁と海面',
+      desc: 'コンクリート岸壁・係船柱・フラット藍の海面と立体波リブ',
+      cam: { pos: [0, 3.6, 17.5], target: [0, 0.2, 0] },
+      build: function () { return EX.createQuayAndSea({ toonMap: toonMap }); }
+    },
+    {
+      id: 'sign',
+      label: '5. 大会名の看板',
+      desc: '番号標識風の白地・赤枠看板（「宏大杯」）',
+      cam: { pos: [0, 0.1, 7.6], target: [0, 0, 0] },
+      build: function () { return EX.createTitleSign({ title: '宏大杯', badge: '01', toonMap: toonMap }); }
+    },
+    {
+      id: 'pier',
+      label: '6. 桟橋と係船杭',
+      desc: '3コース×10本の係船杭（計30本）',
+      cam: { pos: [0, 4.0, 14.5], target: [0, 0.2, 0] },
+      build: function () { return EX.createPierAndBollards({ toonMap: toonMap }); }
+    },
+    {
+      id: 'rotator',
+      label: '7. 回転灯台',
+      desc: '3コース看板が回転するルーレット用灯台',
+      cam: { pos: [0, 2.1, 9.0], target: [0, 1.8, 0] },
+      build: function () { return EX.createRotatingLighthouse({ toonMap: toonMap }); }
+    },
+    {
+      id: 'tide',
+      label: '8. 潮位標',
+      desc: '7段のはしご目盛り＋可動潮位マーカー',
+      cam: { pos: [0, 1.6, 7.0], target: [0, 1.6, 0] },
+      build: function () { return EX.createTideGauge({ currentLevel: 4, toonMap: toonMap }); }
+    },
+    {
+      id: 'fishbox',
+      label: '9. 魚箱の棚と封筒',
+      desc: '30枠の棚と、ふたが動く構造の封筒',
+      cam: { pos: [0, 1.8, 12.0], target: [0, 1.7, 0] },
+      build: function () { return EX.createFishboxRackAndEnvelopes({ toonMap: toonMap }); }
+    },
+    {
+      id: 'clock',
+      label: '10. 港の時計塔',
+      desc: '角型の時計塔（灯の色・針の角度を切り替え可能）',
+      cam: { pos: [0, 2.6, 9.8], target: [0, 2.5, 0] },
+      build: function () { return EX.createHarborClockTower({ toonMap: toonMap }); }
+    },
+    {
+      id: 'rope',
+      label: '11. ロープ',
+      desc: 'たわみのあるロープ＋両端の結び目・シャックル',
+      cam: { pos: [0, 0, 6.2], target: [0, -0.1, 0] },
+      build: function () { return EX.createRope({ toonMap: toonMap }); }
+    }
+  ];
+
+  // カメラ操作状態
+  let camPos = new THREE.Vector3(0, 2.2, 26);
+  let camTarget = new THREE.Vector3(0, 0.5, 0);
+  let orbitYaw = 0;
+  let orbitPitch = 0;
+  let orbitDist = 26;
+  let activeMode = 'all';
+  let activeInstances = {};
+
+  function applyCamera() {
+    const offset = new THREE.Vector3(
+      Math.sin(orbitYaw) * Math.cos(orbitPitch) * orbitDist,
+      Math.sin(orbitPitch) * orbitDist,
+      Math.cos(orbitYaw) * Math.cos(orbitPitch) * orbitDist
+    );
+    camera.position.copy(camTarget).add(offset);
+    camera.lookAt(camTarget);
+  }
+
+  function resetCameraToDef(def) {
+    camTarget.set(def.cam.target[0], def.cam.target[1], def.cam.target[2]);
+    const dx = def.cam.pos[0] - camTarget.x;
+    const dy = def.cam.pos[1] - camTarget.y;
+    const dz = def.cam.pos[2] - camTarget.z;
+    orbitDist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    orbitYaw = Math.atan2(dx, dz);
+    orbitPitch = Math.asin(Math.max(-0.95, Math.min(0.95, dy / orbitDist)));
+    applyCamera();
+  }
+
+  function clearStage() {
+    while (stageGroup.children.length > 0) {
+      stageGroup.remove(stageGroup.children[0]);
+    }
+    activeInstances = {};
+  }
+
+  function selectMode(id) {
+    activeMode = id;
+    const buttons = tabsEl.querySelectorAll('button');
+    buttons.forEach(function (b) { b.classList.toggle('active', b.dataset.id === id); });
+
+    const def = MODELS.find(function (m) { return m.id === id; }) || MODELS[0];
+    infoTitle.textContent = def.label;
+    infoDesc.textContent = def.desc;
+    clearStage();
+    resetCameraToDef(def);
+
+    if (id === 'all') {
+      // 11モデルを3段グリッドで並べる
+      const items = MODELS.slice(1);
+      const cols = 4;
+      const cellW = 7.4;
+      const cellH = 5.4;
+      items.forEach(function (item, idx) {
+        const col = idx % cols;
+        const row = Math.floor(idx / cols);
+        const x = (col - (cols - 1) / 2) * cellW;
+        const y = (1 - row) * cellH - 0.8;
+        const m = item.build();
+        // 大きめのモデルは一覧用に控えめにスケーリング
+        if (item.id === 'quay') m.scale.setScalar(0.35);
+        else if (item.id === 'pier') m.scale.setScalar(0.52);
+        else if (item.id === 'fishbox') m.scale.setScalar(0.58);
+        else if (item.id === 'lighthouse') m.scale.setScalar(0.75);
+        else if (item.id === 'clock') m.scale.setScalar(0.72);
+        else if (item.id === 'boat') m.scale.setScalar(0.78);
+        m.position.set(x, y, 0);
+        stageGroup.add(m);
+        activeInstances[item.id] = m;
+      });
+      renderControls('all');
+    } else {
+      const inst = def.build();
+      stageGroup.add(inst);
+      activeInstances[id] = inst;
+      renderControls(id);
+    }
+  }
+
+  function renderControls(id) {
+    controlsEl.innerHTML = '';
+    if (id === 'all') {
+      controlsEl.innerHTML = '<span>各タブを選ぶと、モデル単体の拡大表示とギミック確認（名前差替・蓋の開閉・灯色変更など）ができます。</span>';
+      return;
+    }
+    const inst = activeInstances[id];
+    if (id === 'flag') {
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.value = '沼津 太郎';
+      const btn = document.createElement('button');
+      btn.textContent = '旗の名前を更新';
+      btn.onclick = function () { inst.userData.setText(inp.value, '第50期'); };
+      controlsEl.appendChild(inp);
+      controlsEl.appendChild(btn);
+    } else if (id === 'boat') {
+      const btnFlag = document.createElement('button');
+      btnFlag.textContent = 'マストに大漁旗を付ける';
+      btnFlag.onclick = function () {
+        const miniTairyo = EX.createTairyoFlag({ name: '優勝', subtitle: '', width: 1.6, height: 1.1, toonMap: toonMap });
+        miniTairyo.position.set(0.82, 0.35, 0);
+        inst.userData.attachFlag(miniTairyo);
+      };
+      controlsEl.appendChild(btnFlag);
+    } else if (id === 'sign') {
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.value = '宏大杯';
+      const btn = document.createElement('button');
+      btn.textContent = '看板文字を変更';
+      btn.onclick = function () { inst.userData.setTitle(inp.value, '', '01'); };
+      controlsEl.appendChild(inp);
+      controlsEl.appendChild(btn);
+    } else if (id === 'tide') {
+      for (let i = 0; i <= 7; i++) {
+        (function (lv) {
+          const b = document.createElement('button');
+          b.textContent = lv + '段';
+          b.onclick = function () { inst.userData.setLevel(lv); };
+          controlsEl.appendChild(b);
+        })(i);
+      }
+    } else if (id === 'fishbox') {
+      const slider = document.createElement('input');
+      slider.type = 'range';
+      slider.min = '0';
+      slider.max = '1';
+      slider.step = '0.02';
+      slider.value = '0';
+      slider.oninput = function () {
+        const env = inst.userData.envelopes[14];
+        env.group.position.z = 0.06 + Number(slider.value) * 0.8;
+        env.setOpen(Number(slider.value));
+      };
+      const lbl = document.createElement('label');
+      lbl.textContent = '中央封筒のふた開閉: ';
+      lbl.appendChild(slider);
+      const doneBtn = document.createElement('button');
+      doneBtn.textContent = '「済」判子切替';
+      let doneFlag = false;
+      doneBtn.onclick = function () {
+        doneFlag = !doneFlag;
+        inst.userData.envelopes[14].setDone(doneFlag);
+      };
+      controlsEl.appendChild(lbl);
+      controlsEl.appendChild(doneBtn);
+    } else if (id === 'clock') {
+      [
+        { label: '緑（通常）', color: 0x3ee08f },
+        { label: '黄（残り1分）', color: 0xffbe0b },
+        { label: '赤（タイムアップ）', color: 0xd61434 }
+      ].forEach(function (c) {
+        const b = document.createElement('button');
+        b.textContent = c.label;
+        b.onclick = function () { inst.userData.setLightColor(c.color); };
+        controlsEl.appendChild(b);
+      });
+    } else if (id === 'pier') {
+      const b = document.createElement('button');
+      b.textContent = '係留状態サンプル点灯';
+      b.onclick = function () {
+        inst.userData.courses[0].bollards[0].setOccupied(true, '#d61434');
+        inst.userData.courses[1].bollards[2].setOccupied(true, '#2260cc');
+        inst.userData.courses[2].bollards[4].setOccupied(true, '#209954');
+      };
+      controlsEl.appendChild(b);
+    } else {
+      controlsEl.innerHTML = '<span>マウスドラッグで造形を回転して確認できます。</span>';
+    }
+  }
+
+  // タブ生成
+  MODELS.forEach(function (m) {
+    const btn = document.createElement('button');
+    btn.textContent = m.label;
+    btn.dataset.id = m.id;
+    btn.onclick = function () { selectMode(m.id); };
+    tabsEl.appendChild(btn);
+  });
+
+  document.getElementById('resetCamBtn').onclick = function () {
+    const def = MODELS.find(function (m) { return m.id === activeMode; }) || MODELS[0];
+    resetCameraToDef(def);
+  };
+
+  // マウスドラッグ回転・ホイールズーム
+  let dragging = false;
+  let lastX = 0;
+  let lastY = 0;
+  canvas.addEventListener('pointerdown', function (e) {
+    dragging = true;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    if (!dragging) return;
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    orbitYaw -= dx * 0.008;
+    orbitPitch = Math.max(-1.2, Math.min(1.2, orbitPitch + dy * 0.008));
+    applyCamera();
+  });
+  canvas.addEventListener('pointerup', function () { dragging = false; });
+  canvas.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    orbitDist = Math.max(3, Math.min(45, orbitDist + e.deltaY * 0.015));
+    applyCamera();
+  }, { passive: false });
+
+  function resize() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    renderer.setSize(rect.width, rect.height, false);
+    camera.aspect = rect.width / rect.height;
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  selectMode('all');
+
+  let t = 0;
+  function animate() {
+    requestAnimationFrame(animate);
+    t += 0.03;
+
+    // 確認用の軽いプレビュー動作（大漁旗の揺れ・灯台スイープ・回転灯台）
+    if (activeInstances.flag && activeInstances.flag.userData.setWave) {
+      activeInstances.flag.userData.setWave(t * 1.4);
+    }
+    if (activeInstances.lighthouse && activeInstances.lighthouse.userData.setBeamAngle) {
+      activeInstances.lighthouse.userData.setBeamAngle(Math.sin(t * 0.7) * 0.35);
+    }
+    if (activeInstances.rotator && activeInstances.rotator.userData.setRotation) {
+      activeInstances.rotator.userData.setRotation(t * 0.45);
+    }
+
+    renderer.render(scene, camera);
+    hudStats.textContent = 'TRIS: ' + renderer.info.render.triangles + ' / CALLS: ' + renderer.info.render.calls;
+  }
+  animate();
+})();
+</script>
+</body>
+</html>
