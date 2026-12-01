@@ -2,6 +2,7 @@ import './style.css';
 import { canAnswer, canFinalize, rank1R, remainingMs, replayTimer } from '../engine';
 import { CHANNEL_NAME, type ChannelMessage, type DisplayCue } from '../shared/protocol';
 import { buildCues, buildRoundCues } from '../shared/cues';
+import { introPayload, introSync, mountIntro } from './intro';
 import { decodeCsvBytes, parseCsv, rowsToPlayers } from './csv';
 import { importGformCsv } from '../shared/gformImport';
 import { getMode, setMode } from './mode';
@@ -26,7 +27,10 @@ const PLATE_CLS = { red: 'r', blue: 'b', yellow: 'y', green: 'g' } as const;
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
-function broadcast(cues?: DisplayCue[]) { ch.postMessage({ type: 'state', payload: buildPayload(data), ...(cues?.length ? { cues } : {}) } satisfies ChannelMessage); }
+function broadcast(cues?: DisplayCue[]) {
+  const ip = introPayload(data); // 1R結果発表中は発表の表示データを優先（演出は intro.ts が別に送る）
+  ch.postMessage({ type: 'state', payload: ip ?? buildPayload(data), ...(!ip && cues?.length ? { cues } : {}) } satisfies ChannelMessage);
+}
 ch.onmessage = (e: MessageEvent<ChannelMessage>) => { if (e.data.type === 'hello') broadcast(); };
 
 const rehearsal = getMode() === 'rehearsal';
@@ -40,6 +44,7 @@ function set(next: AppData, cues?: DisplayCue[], snap?: string) {
   data = next;
   saveData(data);
   render();
+  introSync();
   broadcast(cues);
   if (snap) {
     saveSnapshot(snap, data).then(() => { backupMsg = ''; if (snapOpen) void refreshSnaps(); })
@@ -390,3 +395,4 @@ setInterval(() => {
     if (t.started && rem === 0 && !c.state.timeUp && c.state.phase === 'main') setWithCues(uDispatch(data, key, { type: 'timeUp' }));
   });
 }, 500);
+mountIntro({ getData: () => data, post: (m) => ch.postMessage(m) });

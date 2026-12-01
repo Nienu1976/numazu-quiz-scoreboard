@@ -51,3 +51,52 @@ body{background:#000;color:var(--shiro);font:15px/1.4 "BIZ UDPGothic",sans-serif
 }
 .fsbtn:hover{opacity:1}
 :fullscreen .fsbtn{display:none}
+/* Q.番号（参加者投票用） */
+.qno{margin-left:auto;align-self:center;background:var(--shiro);color:var(--ink);border:.3cqw solid #000;height:5.8cqw;display:flex;align-items:center;gap:.4cqw;padding:0 1.3cqw}
+.qno small{font:900 2.2cqw "Big Shoulders Stencil Display",Impact,sans-serif}
+.qno b{font:900 4.4cqw "Big Shoulders Stencil Display",Impact,sans-serif}
+.qno[hidden]{display:none}
+.qno:not([hidden]) + .rules{margin-left:1.2cqw}
+/* 1R結果発表（ターンオーバー） */
+.intro{position:absolute;inset:0;z-index:7;background:var(--ai);display:none;overflow:hidden}
+.intro.on{display:block}
+.ihd{position:absolute;left:2cqw;right:2cqw;top:1.6cqw;height:7cqw;display:flex;gap:1.6cqw;z-index:3}
+.ino{background:var(--shiro);color:var(--ink);border:.5cqw solid var(--aka);width:7cqw;display:grid;place-items:center;font:900 5cqw "Big Shoulders Stencil Display",Impact,sans-serif}
+.itt{display:flex;flex-direction:column;justify-content:center;gap:.9cqw}
+.itt h1{margin:0;font:400 2.7cqw "Dela Gothic One",sans-serif;letter-spacing:-.02em}
+.itt p{margin:0;font:400 1.5cqw "Dela Gothic One",sans-serif;color:var(--kinari2)}
+.inow{margin-left:auto;align-self:center;font:400 1.6cqw "Dela Gothic One",sans-serif;background:var(--shiro);color:var(--ink);padding:1cqw 1.2cqw;border:.2cqw solid #000;white-space:nowrap}
+.inow b{font:900 2.4cqw "Big Shoulders Stencil Display",sans-serif;margin:0 .2cqw}
+.ibody{position:absolute;left:2cqw;right:2cqw;top:11.6cqw;bottom:2cqw;display:grid;gap:1.4cqw;justify-content:center;align-content:center;perspective:120cqw}
+.intro [hidden]{display:none!important}
+.intro .card{position:relative;font-size:var(--fs,1cqw);transform-style:preserve-3d}
+.intro .in3{position:absolute;inset:0;transform-style:preserve-3d}
+.intro .face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border:.22em solid #000}
+.intro .down{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.6em;color:var(--shiro)}
+.intro .r .down{background:var(--p-r)}.intro .b .down{background:var(--p-b)}.intro .y .down{background:var(--p-y);color:var(--ink)}.intro .g .down{background:var(--p-g)}
+.intro .down b{font:900 7em "Big Shoulders Stencil Display",sans-serif}
+.intro .down b small{font:400 .3em "Dela Gothic One",sans-serif;margin-left:.1em}
+.intro .up{transform:rotateY(180deg);background:var(--kinari);color:var(--ink);display:flex;flex-direction:column}
+.intro .band{height:3.4em;display:flex;align-items:center;justify-content:space-between;padding:0 .8em;color:var(--shiro)}
+.intro .r .band{background:var(--p-r)}.intro .b .band{background:var(--p-b)}.intro .y .band{background:var(--p-y);color:var(--ink)}.intro .g .band{background:var(--p-g)}
+.intro .band em{font:400 1.2em "Dela Gothic One",sans-serif;font-style:normal}
+.intro .rk{font:900 2.7em "Big Shoulders Stencil Display",sans-serif}
+.intro .rk small{font:400 .45em "Dela Gothic One",sans-serif;margin-left:.1em}
+.intro .nm{font:400 3em "Dela Gothic One",sans-serif;padding:.9em .3em 0;line-height:1.1;white-space:nowrap;overflow:hidden;letter-spacing:-.02em;text-align:center}
+.intro .tag{margin:auto .6em .6em;background:var(--koku);color:var(--chalk);height:4.2em;display:flex;align-items:center;justify-content:space-between;padding:0 .8em}
+.intro .tag span{white-space:nowrap;font:700 1em "BIZ UDPGothic",sans-serif}
+.intro .tag b{font:900 3em "Big Shoulders Stencil Display",sans-serif}
+.intro .tag b small{font:400 .4em "Dela Gothic One",sans-serif;margin-left:.1em}
+.intro .flipped .in3{transform:rotateY(180deg)}
+.icut{position:absolute;left:0;right:0;top:30%;height:22cqw;display:flex;flex-direction:column;justify-content:center;padding:0 7cqw;gap:1.6cqw;border-block:.8cqw solid var(--shiro);z-index:5;visibility:hidden}
+.icut.r{background:var(--p-r)}.icut.b{background:var(--p-b)}.icut.y{background:var(--p-y);color:var(--ink)}.icut.g{background:var(--p-g)}
+.icut .c1{font:400 6cqw "Dela Gothic One",sans-serif;letter-spacing:-.02em}
+.icut .c2{font:400 2.4cqw "Dela Gothic One",sans-serif;display:flex;align-items:baseline;gap:1.2cqw}
+.icut .c2 b{font:900 5cqw "Big Shoulders Stencil Display",sans-serif}
+.icut .c2 .box{background:var(--shiro);color:var(--ink);padding:.6cqw 1cqw;border:.2cqw solid #000}
+.iflash{position:absolute;top:-10%;bottom:-10%;width:14cqw;background:var(--shiro);z-index:8;transform:skewX(-14deg);left:-30cqw;pointer-events:none}
+.ititle{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2cqw;z-index:2}
+.ititle b{font:400 7cqw "Dela Gothic One",sans-serif}
+.ititle span{font:400 2.2cqw "Dela Gothic One",sans-serif;color:var(--kinari2)}
+.istrip{display:flex;gap:.6cqw}
+.istrip i{width:7cqw;height:1.4cqw;border:.2cqw solid #000}

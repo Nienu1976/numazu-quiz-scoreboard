@@ -4,6 +4,7 @@ import './style.css';
 import { CHANNEL_NAME, type ChannelMessage, type DisplayCue, type DisplayPayload, type PlateKey } from '../shared/protocol';
 import { createR2View } from './r2view';
 import { CueGate } from './gate';
+import { createIntroView } from './intro';
 
 const app = document.getElementById('app')!;
 app.innerHTML = `
@@ -12,6 +13,7 @@ app.innerHTML = `
   <div class="hd" id="hd">
     <div class="no">2R</div>
     <div class="tt"><h1>第2ラウンド　連答つき 5○2×</h1><p id="grp">&nbsp;</p></div>
+    <div class="qno" id="qno" hidden aria-label="問題番号"><small>Q.</small><b id="qnoN"></b></div>
     <div class="rules">
       <div class="rule"><b>5○</b><span>勝ち抜け</span></div>
       <div class="rule"><b>2×</b><span>失格</span></div>
@@ -26,6 +28,7 @@ app.innerHTML = `
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const stage = $('stage'), plain = $('plain'), hd = $('hd');
+const introView = createIntroView(stage);
 const view = createR2View(stage, $<HTMLCanvasElement>('glCanvas'), $('flash'), { label: $('grp'), left: $('left') });
 
 const PLATE_VAR: Record<PlateKey, string> = { red: 'var(--p-r)', blue: 'var(--p-b)', yellow: 'var(--p-y)', green: 'var(--p-g)' };
@@ -33,6 +36,7 @@ const PLATE_JA: Record<PlateKey, string> = { red: '赤', blue: '青', yellow: '�
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 function showPlain(html: string) {
+  introView.el.classList.remove('on');
   plain.innerHTML = html;
   plain.classList.add('on');
   hd.style.display = 'none';
@@ -45,8 +49,21 @@ const gate = new CueGate();
 function onState(p: DisplayPayload, cues?: DisplayCue[]) {
   const d = gate.handle(p, cues);
   if (d.mode === 'ignore') return; // 再生済みの演出の重複受信
-  if (p.stage === 'r2' && p.r2) {
+  if (p.stage === 'intro' && p.intro) {
     plain.classList.remove('on');
+    hd.style.display = 'none';
+    $('flash').style.visibility = 'hidden';
+    view.setActive(false);
+    introView.el.classList.add('on');
+    introView.apply(p.intro, d.mode === 'play' ? d.cues[0] : undefined);
+    return;
+  }
+  if (p.stage === 'r2' && p.r2) {
+    introView.el.classList.remove('on');
+    plain.classList.remove('on');
+    const qn = p.r2.questionNo ?? 0;
+    $('qno').hidden = !(qn > 0);
+    $('qnoN').textContent = String(qn);
     hd.style.display = '';
     view.setActive(true);
     view.apply(p.r2, d.mode === 'play' ? d.cues : undefined);

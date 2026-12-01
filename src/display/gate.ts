@@ -9,19 +9,21 @@ export type Decision =
 
 export class CueGate {
   private seen = new Set<string>();
-  private lastGroup: number | null = null;
+  private lastKey: string | null = null;
 
   handle(payload: DisplayPayload, cues: DisplayCue[] | undefined): Decision {
-    const group = payload.stage === 'r2' && payload.r2 ? payload.r2.groupIndex : null;
-    const prevGroup = this.lastGroup;
-    this.lastGroup = group;
+    // 演出を再生してよいのは 2R（組）と 1R結果発表（組）のみ。種類や組が変わった直後は必ず即時反映
+    const group = payload.stage === 'r2' && payload.r2 ? payload.r2.groupIndex : payload.stage === 'intro' && payload.intro ? payload.intro.groupIndex : null;
+    const key = group === null ? null : `${payload.stage}:${group}`;
+    const prevKey = this.lastKey;
+    this.lastKey = key;
     const list = cues ?? [];
-    if (list.length && list.every((c) => this.seen.has(c.id))) { this.lastGroup = prevGroup; return { mode: 'ignore' }; }
+    if (list.length && list.every((c) => this.seen.has(c.id))) { this.lastKey = prevKey; return { mode: 'ignore' }; }
     // 組が変わった・2R以外・初回は、演出があっても再生しない（旧組の勝者が新組に見える不具合の防止）
     const fresh = list.filter((c) => !this.seen.has(c.id) && c.group === group);
     list.forEach((c) => this.seen.add(c.id));
     if (this.seen.size > 5000) this.seen = new Set([...this.seen].slice(-1000));
-    if (!fresh.length || group === null || prevGroup !== group) return { mode: 'instant' };
+    if (!fresh.length || key === null || prevKey !== key) return { mode: 'instant' };
     return { mode: 'play', cues: fresh };
   }
 }

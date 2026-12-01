@@ -36,18 +36,21 @@ export interface DisplayCourse {
   courses: { id: 'A' | 'B' | 'C'; name: string; remaining: number; members: { displayName: string; affiliation: string }[] }[];
 }
 export interface DisplayExr1 { finalized: boolean; advancers: { displayName: string; affiliation: string }[] }
+export interface IntroRow { rank: number; displayName: string; plate: PlateKey }
 
 export interface DisplayR1Row { rank: number; displayName: string; affiliation: string; plate: PlateKey }
 
 export interface DisplayPayload {
   v: 1;
   at: number;
-  stage: 'idle' | 'r1' | 'r2' | 'course' | 'exr1' | 'round';
+  stage: 'idle' | 'r1' | 'r2' | 'course' | 'exr1' | 'round' | 'intro';
   /** 1R 確定後のみ rows が入る（確定前に順位を漏らさない） */
   r1?: { finalized: boolean; rows: DisplayR1Row[] };
   round?: DisplayRound;
   course?: DisplayCourse;
   exr1?: DisplayExr1;
+  /** 1R結果のターンオーバー発表（2Rの組ごと）。点数は含めない（非公表）。step は shared/intro.ts の introSteps の添字 */
+  intro?: { groupIndex: number; groupCount: number; label: string; step: number; rows: IntroRow[] };
   r2?: {
     groupIndex: number;
     groupCount: number;
@@ -79,8 +82,9 @@ export type CueKind =
   | 'autoWin'   // 残り枠以下で自動勝ち抜け
   | 'groupEnd'  // 組終了の帯
   | 'roulette'  // 3R コース選択: ルーレット演出を流す（中身は表示側）
-  | 'timeUp';   // SF タイムアップ
-export interface DisplayCue { id: string; group: number; kind: CueKind; seat?: number }
+  | 'timeUp'    // SF タイムアップ
+  | 'introNext'; // 1R結果発表を1段進める（step = 進んだ先の段）
+export interface DisplayCue { id: string; group: number; kind: CueKind; seat?: number; step?: number }
 
 /**
  * state はスナップショット（描画の正）。cues が付いたときだけ演出を再生する。

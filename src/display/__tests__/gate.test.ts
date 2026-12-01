@@ -41,3 +41,25 @@ describe('CueGate', () => {
     expect(g.handle(pl(0), undefined).mode).toBe('instant');
   });
 });
+
+describe('CueGate（1R結果発表）', () => {
+  const intro = (group: number, step: number): DisplayPayload => ({
+    v: 1, at: 0, stage: 'intro',
+    intro: { groupIndex: group, groupCount: 3, label: `第${group + 1}組`, step, rows: [] },
+  });
+  const next = (id: string, group: number, step: number): DisplayCue => ({ id, group, kind: 'introNext', step });
+  it('発表の「次へ」だけ演出再生。二重受信は無視、戻る・組切替・開始直後は演出なし', () => {
+    const g = new CueGate();
+    expect(g.handle(intro(0, 0), undefined).mode).toBe('instant'); // 発表開始
+    expect(g.handle(intro(0, 1), [next('n1', 0, 1)]).mode).toBe('play');
+    expect(g.handle(intro(0, 1), [next('n1', 0, 1)]).mode).toBe('ignore');
+    expect(g.handle(intro(0, 0), undefined).mode).toBe('instant'); // 1つ戻る
+    expect(g.handle(intro(1, 0), undefined).mode).toBe('instant'); // 別の組
+    expect(g.handle(intro(0, 1), [next('n2', 0, 1)]).mode).toBe('instant'); // 組が変わった直後は再生しない
+  });
+  it('2Rから発表へ切り替えた直後は演出なし', () => {
+    const g = new CueGate();
+    g.handle(pl(0), undefined);
+    expect(g.handle(intro(0, 1), [next('n3', 0, 1)]).mode).toBe('instant');
+  });
+});
