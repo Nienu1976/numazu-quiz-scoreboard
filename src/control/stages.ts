@@ -262,7 +262,7 @@ export function stageAct(d: AppData, act: string, el: HTMLElement): StageResult 
       const slots = Number((document.getElementById('sdslots') as HTMLInputElement | null)?.value) || 1;
       if (ids.length < 2) return undefined;
       if (!confirm(`サドンデスを始めます。対象 ${ids.length}人・取り合う枠 ${slots}。よろしいですか？`)) return undefined;
-      return ev({ type: 'sdStart', playerIds: ids, slots }) : undefined;
+      return ev({ type: 'sdStart', playerIds: ids, slots });
     }
     case 'env': return ev({ type: 'selectEnvelope', envelopeId: el.dataset.e! });
     case 'undo': return { data: uUndo(d, u!) };
