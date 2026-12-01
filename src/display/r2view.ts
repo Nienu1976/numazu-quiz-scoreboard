@@ -314,6 +314,8 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
         rack = fishBoxShelf(envs.map((e) => e.initial));
         const bb = new THREE.Box3().setFromObject(rack);
         const sc = Math.min(11.2 / (bb.max.x - bb.min.x), 3.5 / (bb.max.y - bb.min.y));
+        // 棚は暗く見えるので、テクスチャ付き材質に弱い自己発光を足す（造形ファイルは変えない）
+        rack.traverse((o3: any) => { const ms = Array.isArray(o3.material) ? o3.material : o3.material ? [o3.material] : []; ms.forEach((m: any) => { if (m && m.map && 'emissive' in m) { m.emissiveMap = m.map; m.emissive.setScalar(0.4); m.needsUpdate = true; } }); });
         rack.scale.setScalar(sc);
         rack.position.set(-((bb.max.x + bb.min.x) / 2) * sc, -1.05 - bb.min.y * sc, 0.1);
         scene.add(rack);

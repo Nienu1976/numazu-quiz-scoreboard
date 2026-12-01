@@ -46,7 +46,17 @@ export function createChampion(o: {
     flag.traverse((o3: any) => { const m = o3.material; if (m && m.map && 'emissive' in m) { m.emissiveMap = m.map; m.emissive.setScalar(0.55); m.needsUpdate = true; } });
     flag.position.set(0, 2.4, -1.8); flag.visible = false; root.add(flag);
     small = taigyoBata(name, 1.6, 1.1); small.visible = false;
-    house = lighthouse(); house.position.set(-5.4, -2.0, -1.2); house.scale.setScalar(1.0); house.visible = false; root.add(house);
+    house = lighthouse();
+    // 灯台: 実写テクスチャ（錆びた塗装）が乗って暗い赤茶に見えるため、白・赤の塗装面だけテクスチャ乗算を外して白×赤の帯に戻す（法線は残して質感は保つ）
+    house.traverse((o3: any) => {
+      const ms = Array.isArray(o3.material) ? o3.material : o3.material ? [o3.material] : [];
+      ms.forEach((m: any) => {
+        if (!m || !m.map || !m.color || m.type !== 'MeshStandardMaterial') return;
+        const c = m.color;
+        if (c.r > 0.75 && c.g > 0.7) { m.map = null; m.color.setRGB(0.92, 0.9, 0.86); m.emissive.setScalar(0.12); m.needsUpdate = true; }
+        else if (c.r > 0.35 && c.g < 0.1) { m.map = null; m.color.setHex(0xc8102e); m.emissive.setHex(0x330508); m.needsUpdate = true; }
+      });
+    }); house.position.set(-5.4, -2.0, -1.2); house.scale.setScalar(1.0); house.visible = false; root.add(house);
     board = signboard('宏大杯'); board.position.set(0, 5, 2.6); board.visible = false; root.add(board);
     boat = fishingBoat(); boat.userData.setPlateText('宏大杯'); boat.visible = false; { const bb = new THREE.Box3().setFromObject(boat); bw = bb.max.x - bb.min.x || 3.5; } root.add(boat); boat.userData.attachFlag(small);
     // 漁船は暗く沈みやすいので、材質の自己発光を足して船体の色・船名を遠目でも読めるようにする（造形ファイルは変えない）
