@@ -81,7 +81,7 @@ function courseHtml(c: DisplayCourse, spin: boolean): string {
       ${c.courses.map((k) => `<div class="course ${k.remaining <= 0 ? 'full' : ''}"><h3>${esc(k.name)}<small>コース${k.id}</small></h3>
         <div class="left">残り<b>${Math.max(0, k.remaining)}</b>枠${k.remaining <= 0 ? '　締切' : ''}</div>
         <div class="slots">${Array.from({ length: c.capacity }, (_, i) => { const m = k.members[i]; return m ? `<div class="slot f pg"><span>${esc(m.displayName)}</span></div>` : `<div class="slot">${i + 1}</div>`; }).join('')}</div></div>`).join('')}
-    </div></div>${spin ? '<div class="spin"><i></i></div>' : ''}`;
+    </div></div>${spin ? '<div class="spin"></div>' : ''}`;
 }
 
 function exr1Html(e: DisplayExr1): string {
@@ -144,7 +144,8 @@ export function createRoundsView(stage: HTMLElement): RoundsView {
       window.clearInterval(tick);
       const spin = !!cues?.some((x) => x.kind === 'roulette');
       el.innerHTML = courseHtml(c, spin);
-      if (spin) window.setTimeout(() => el.querySelector('.spin')?.remove(), 1500); // 暫定: 意味が未確定のためシンプルな回転のみ
+      el.classList.toggle('spinning', spin);
+      if (spin) window.setTimeout(() => { el.querySelector('.spin')?.remove(); el.classList.remove('spinning'); }, 4200); // 暫定: 意味が未確定のためシンプルな回転のみ
     },
     exr1(e) { window.clearInterval(tick); el.innerHTML = exr1Html(e); },
   };

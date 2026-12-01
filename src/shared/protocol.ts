@@ -89,7 +89,7 @@ export type CueKind =
   | 'timeUp'    // SF タイムアップ
   | 'introNext' // 1R結果発表を1段進める（step = 進んだ先の段）
   | 'champNext'; // 優勝演出を1段進める（step: 1=準優勝以下, 2=出航）
-export interface DisplayCue { id: string; group: number; kind: CueKind; seat?: number; step?: number }
+export interface DisplayCue { id: string; group: number; kind: CueKind; seat?: number; step?: number; /** roulette: 止まるコース（0=A,1=B,2=C）。操作画面で指定 */ courseIndex?: number }
 
 /**
  * state はスナップショット（描画の正）。cues が付いたときだけ演出を再生する。

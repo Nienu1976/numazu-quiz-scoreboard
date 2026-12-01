@@ -5,7 +5,7 @@ import './three3d/models.js';
 import * as THREE from 'three';
 import { gsap as G } from 'gsap';
 import { createChampion } from './champion';
-import { clockTower, fishBoxShelf, pierWithPosts, tideGauge } from './three3d/models_extra';
+import { clockTower, fishBoxShelf, harborEnvMap, pierWithPosts, rotatingLighthouse, setHarborQuality, tideGauge } from './three3d/models_extra';
 import type { DisplayCourse, DisplayCue, DisplayPayload, DisplayRound, PlateKey } from '../shared/protocol';
 
 type R2 = NonNullable<DisplayPayload['r2']>;
@@ -25,7 +25,7 @@ export interface R2View {
   /** 3R-A / 3R-B / ExR2 / F とサドンデス（札が並ぶ画面）を3Dで表示 */
   applyRound(r: DisplayRound, cues?: DisplayCue[]): void;
   /** コース選択: 桟橋と係船杭（選ばれた人数ぶん点灯）。名前などの読み物は2D HUD */
-  applyCourse(c: DisplayCourse): void;
+  applyCourse(c: DisplayCourse, cues?: DisplayCue[]): void;
   resize(): void;
   setActive(on: boolean): void;
 }
@@ -33,10 +33,11 @@ export interface R2View {
 export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flash: HTMLElement, hud: { label: HTMLElement; left: HTMLElement; config?: (kind: string, questionNo: number) => void }): R2View {
   const reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const lite = reducedMotion || /[?&]lite=1/.test(location.search); // 軽量: アニメ即時（確認用・動きを減らす設定）
+  setHarborQuality(lite ? 'low' : 'high'); // 造形の画質を軽量モードに連動
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !lite, powerPreference: 'high-performance' });
   renderer.setPixelRatio(lite ? 1 : Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = !lite;
-  renderer.shadowMap.type = THREE.BasicShadowMap;
+  renderer.shadowMap.type = lite ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap; // 影は高画質のみ
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
@@ -45,12 +46,18 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
   camera.position.set(0, 0.14, 14.1); // 正面固定（design_system.md）
   camera.lookAt(0, 0.14, 0);
   scene.add(new THREE.AmbientLight(0xffffff, 1.05));
-  const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.15);
+  const dirLight = new THREE.DirectionalLight(0xf4f8ff, 1.15);
   dirLight.position.set(2.5, 6.0, 12.0);
   dirLight.castShadow = !lite;
   dirLight.shadow.mapSize.set(1024, 1024);
   Object.assign(dirLight.shadow.camera, { near: 1, far: 26, left: -8, right: 8, top: 5, bottom: -5 });
   scene.add(dirLight);
+  // 夕方の終わり（design_system.md 3D質感方針）: 正面上方の作業灯（冷白）＋左奥の橙の残光（リム）＋藍の環境。札の文字面は作業灯で明るく保つ
+  const rim = new THREE.DirectionalLight(0xff9a52, 0.55);
+  rim.position.set(-7, 2.5, -4);
+  scene.add(rim);
+  const env = harborEnvMap();
+  if (env) scene.environment = env;
   const fill = new THREE.DirectionalLight(0xeef6ff, 0.42);
   fill.position.set(-3.5, 2.0, 10.0);
   scene.add(fill);
@@ -90,7 +97,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
       if (curKind === '3R-A') {
         // 潮位標（7段）: 札の右の隙間に小さく置く。×で0へ落ちる
         const gauge = tideGauge();
-        gauge.scale.setScalar(0.25); gauge.position.set(0.99, -0.55, 0.08);
+        gauge.scale.setScalar(0.5); gauge.position.set(0.99, -0.7, 0.08);
         rig.motionGroup.add(gauge);
         rig.gauge = gauge; rig.gaugeLevel = -1;
       }
@@ -314,6 +321,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
       envs.forEach((e, k) => {
         const env = rack!.userData.envelopes[k]; if (!env) return;
         env.setLetter?.(e.initial); env.setDone(e.used);
+        env.setSelected?.(!!e.current);
         env.group.position.z = env.homePosition.z + (e.current ? 0.9 : 0);
         env.setOpen(e.current ? 1 : 0);
       });
@@ -435,7 +443,9 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     applyCore({ envelopes: r.envelopes, timeUp: !!r.timer?.timeUp, kind: r.kind, label: r.label, phase: r.phase, sdRemaining: r.sdRemaining, seatsToWin: r.seatsToWin, winCount: r.winCount, seats, questionNo: r.questionNo, ...(isChamp ? { champ: { order, step: r.champStep ?? 0 } } : {}) }, cues);
   }
 
-  function applyCourse(c: DisplayCourse) {
+  let roulette: ReturnType<typeof rotatingLighthouse> | null = null;
+  function applyCourse(c: DisplayCourse, cues?: DisplayCue[]) {
+    if (roulette) { scene.remove(roulette); roulette = null; }
     hud.config?.('COURSE', 0);
     if (champ.active()) champ.clear();
     rigs.forEach((r) => scene.remove(r.root));
@@ -446,6 +456,18 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
       const bl = pier?.userData.courses?.[ci]?.bollards ?? [];
       bl.forEach((b: any, i: number) => b.setOccupied(i < k.members.length, colors[ci]));
     });
+    // ルーレット: 回転灯台が回り、操作画面で指定されたコースの看板で止まる（演出のみ）
+    const rc = cues?.find((x) => x.kind === 'roulette');
+    if (rc) {
+      roulette = rotatingLighthouse(c.courses.map((k, i) => ({ label: `${k.id}コース`, color: colors[i] })));
+      roulette.position.set(0, -1.6, 2.0);
+      roulette.scale.setScalar(1.2);
+      scene.add(roulette);
+      const idx = rc.courseIndex ?? 0;
+      if (fast()) roulette.userData.setRotation(-(idx * Math.PI * 2) / 3); else roulette.userData.spinTo(idx, 2.6);
+      const mine = roulette;
+      timers.push(window.setTimeout(() => { if (roulette === mine) { scene.remove(mine); roulette = null; } }, 4200));
+    }
   }
 
   /* ---- 描画ループ ---- */
@@ -501,7 +523,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
   }
   return {
     applyRound(r: DisplayRound, cues?: DisplayCue[]) { applyRound(r, cues); afterApply(); },
-    applyCourse,
+    applyCourse(c, cues) { applyCourse(c, cues); },
     apply(r2: R2, cues?: DisplayCue[]) { apply(r2, cues); afterApply(); },
     resize,
     setActive,

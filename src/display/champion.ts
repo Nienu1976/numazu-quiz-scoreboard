@@ -30,6 +30,7 @@ export function createChampion(o: {
   let flag: THREE.Group | null = null, small: THREE.Group | null = null, house: THREE.Group | null = null;
   let boat: THREE.Group | null = null, board: THREE.Group | null = null, dock: THREE.Group | null = null;
   let band: HTMLElement | null = null, white: HTMLElement | null = null;
+  let bw = 3.5; // 漁船の自然幅（造形の大きさに依らず画面上の大きさを揃える）
   let t0 = 0, beamAmp = 0, beamOn = false, flagWave = false;
   const timers: number[] = [];
   const kill = () => { timers.forEach(clearTimeout); timers.length = 0; };
@@ -44,8 +45,8 @@ export function createChampion(o: {
     small = taigyoBata(name, 1.6, 1.1); small.visible = false;
     house = lighthouse(); house.position.set(-5.4, -2.0, -1.2); house.scale.setScalar(1.0); house.visible = false; root.add(house);
     board = signboard('宏大杯'); board.position.set(0, 5, 2.6); board.visible = false; root.add(board);
-    boat = fishingBoat(); boat.userData.setPlateText('宏大杯'); boat.visible = false; root.add(boat); boat.userData.attachFlag(small); small.position.set(0.82, 0.35, 0);
-    dock = quay(); dock.position.set(0, -3.6, 2.2); dock.visible = false; root.add(dock);
+    boat = fishingBoat(); boat.userData.setPlateText('宏大杯'); boat.visible = false; { const bb = new THREE.Box3().setFromObject(boat); bw = bb.max.x - bb.min.x || 3.5; } root.add(boat); boat.userData.attachFlag(small); small.position.set(0.82, 0.35, 0);
+    dock = quay(); dock.visible = false; root.add(dock); { const bb = new THREE.Box3().setFromObject(dock); dock.position.set(-(bb.max.x + bb.min.x) / 2, -3.05 - bb.max.y, 2.2); }
     band = document.createElement('div');
     band.style.cssText = 'position:absolute;left:0;right:0;bottom:0;height:6.5cqw;background:#f6f3ec;color:#141414;display:none;align-items:center;justify-content:center;font:400 3cqw "Dela Gothic One",sans-serif;border-top:.5cqw solid #c8102e;z-index:11';
     band.textContent = `宏大杯　優勝 ${name}`;
@@ -78,7 +79,7 @@ export function createChampion(o: {
       boat!.visible = false; dock!.visible = false; small!.visible = false; band!.style.display = 'none';
     } else {
       rest.forEach((s) => { set(rigs[s], 0, -9, 0, 0.5); });
-      boat!.visible = true; boat!.position.set(0.5, -1.5, -1.2); boat!.scale.setScalar(0.8);
+      boat!.visible = true; boat!.position.set(0.5, -1.5, -1.2); boat!.scale.setScalar(2.8 / bw);
       set(rigs[w!], 0.1, -0.15, -0.9, 0.45);
       flag!.visible = false; small!.visible = true;
       board!.visible = false; dock!.visible = true; house!.visible = true; band!.style.display = 'flex';
@@ -158,9 +159,9 @@ export function createChampion(o: {
         // ⑦ 出航: 手前の岸壁から船が沖へ。大漁旗は船のマストへ
         ranks(info, 1);
         dock!.visible = true; boat!.visible = true; small!.visible = true;
-        boat!.position.set(0.5, -3.1, 2.4); boat!.scale.setScalar(1.3);
+        boat!.position.set(0.5, -3.1, 2.4); boat!.scale.setScalar(4.5 / bw);
         G.to(boat!.position, { x: 0.5, y: -1.5, z: -1.2, duration: 3.2, ease: 'power1.inOut' });
-        G.to(boat!.scale, { x: 0.8, y: 0.8, z: 0.8, duration: 3.2, ease: 'power1.inOut' });
+        G.to(boat!.scale, { x: 2.8 / bw, y: 2.8 / bw, z: 2.8 / bw, duration: 3.2, ease: 'power1.inOut' });
         const r = rigs[w!];
         G.to(r.root.position, { x: 0.1, y: -0.15, z: -0.9, duration: 3.2, ease: 'power1.inOut' });
         G.to(r.root.scale, { x: 0.45, y: 0.45, z: 0.45, duration: 3.2, ease: 'power1.inOut' });

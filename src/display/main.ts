@@ -119,7 +119,7 @@ function onState(p: DisplayPayload, cues?: DisplayCue[]) {
     roundsView.el.classList.add('on');
     const cues = d.mode === 'play' ? d.cues : undefined;
     // コース選択は 3D の桟橋（下段）＋2D HUD。それ以外の 2D 画面は3Dキャンバスを使わない
-    if (p.course) { view.setActive(true); view.applyCourse(p.course); }
+    if (p.course) { view.setActive(true); view.applyCourse(p.course, cues); }
     roundsView.el.classList.toggle('c3d', !!p.course);
     if (p.round) roundsView.round(p.round, cues);
     else if (p.course) roundsView.course(p.course, cues);

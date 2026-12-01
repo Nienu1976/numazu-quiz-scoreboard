@@ -219,7 +219,7 @@ function courseView(d: AppData): string {
       : `<div class="state"><span>選択 ${Object.keys(s.chosen).length + 1}/${s.order.length}人目</span><b style="font-size:24px">${esc(label(d, k!))}</b><span class="note">${esc(nameOf(d, k!)?.affiliation)}</span></div>
       <div class="row">${COURSES.map((c) => `<button class="btn navy course" data-act="course-pick" data-c="${c}" ${s.capacity - Object.values(s.chosen).filter((x) => x === c).length > 0 ? '' : 'disabled'}>${COURSE_NAME[c]}<br><small>残り${s.capacity - Object.values(s.chosen).filter((x) => x === c).length}枠</small></button>`).join('')}</div>`}
     <div class="row" style="margin-top:10px"><button class="btn undo1" data-act="course-undo" ${d.courseEvents.length ? '' : 'disabled'}>1手戻す</button>
-      <button class="btn" data-act="roulette" title="表示画面にルーレット演出を流す（中身は表示担当が実装）">ルーレット演出を流す</button>
+      <span class="note">ルーレット演出（止まるコースを指定）:</span> <button class="btn" data-act="roulette" data-ci="0">Aで止める</button><button class="btn" data-act="roulette" data-ci="1">Bで止める</button><button class="btn" data-act="roulette" data-ci="2">Cで止める</button>
       ${done ? '<button class="btn pri" data-act="make-3r">3Rを開始（A/B/Cを作成）</button>' : ''}</div></div>
     <div class="cols3">${cols}</div>`;
 }
@@ -317,7 +317,7 @@ export function stageAct(d: AppData, act: string, el: HTMLElement): StageResult 
       return k ? { data: courseDispatch(d, { type: 'chooseCourse', playerId: k, course: el.dataset.c! }) } : undefined;
     }
     case 'course-undo': return { data: courseUndo(d) };
-    case 'roulette': return { data: d, cues: [{ id: newCueId(), group: 0, kind: 'roulette' }] };
+    case 'roulette': return { data: d, cues: [{ id: newCueId(), group: 0, kind: 'roulette', courseIndex: Number(el.dataset.ci ?? 0) }] };
     case 'make-3r': return { data: create3R(d), snap: '3R開始（コース確定）' };
     case 'exr1-undo': return { data: { ...d, exr1Events: undo(d.exr1Events) } };
     case 'exr1-finalize': {

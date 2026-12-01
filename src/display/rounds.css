@@ -138,7 +138,7 @@
 .rnd .msg{display:grid;place-items:center;height:100%;font:400 3cqw "Dela Gothic One",sans-serif;color:var(--kinari2)}
 .rnd .adv{display:flex;flex-wrap:wrap;gap:1cqw;align-content:flex-start}
 .rnd .adv span{background:var(--kinari);color:var(--ink);font:400 2.2cqw "Dela Gothic One",sans-serif;padding:1cqw 1.4cqw;border-left:.8cqw solid var(--aka)}
-.rnd .spin{position:absolute;inset:0;z-index:12;background:rgba(14,34,64,.88);display:grid;place-items:center}
+.rnd .spin{position:absolute;inset:0;z-index:12;background:rgba(14,34,64,.55);pointer-events:none}
 .rnd .spin i{width:12cqw;height:12cqw;border:1.4cqw solid var(--shiro);border-top-color:var(--ki);border-radius:50%;animation:rspin .6s linear infinite}
 .rnd .timer b.up{color:var(--aka)}
 .rnd .timer.paused span:first-child::after{content:"（一時停止中）"}
@@ -158,3 +158,4 @@
 .rnd .timer .tu{background:var(--aka);color:var(--shiro);font:400 3cqw "Dela Gothic One",sans-serif;padding:.8cqw 1.6cqw;border:.25cqw solid var(--shiro)}
 .rnd.c3d{background:transparent}
 .rnd.c3d .body{bottom:16cqw}
+.rnd.spinning .body{opacity:.08}
