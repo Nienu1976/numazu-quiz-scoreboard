@@ -24,7 +24,7 @@ import{C as Ke}from"./pwa-fBKPrED9.js";const Mt={wrongEndsQuestion:!0,maxQuestio
     <label class="btn navy">封筒CSVを読み込む<input type="file" id="envcsv" accept=".csv,text/csv,.txt" hidden></label></div><div class="envgrid">${a}</div></div>`}function ds(t,e,n){const s=I(t).find(c=>c.ref.key===e),a=jt(s.ref.timer),r=Ut(a,Date.now()),i=k(e);return`<div class="timerbar"><span class="tm num" data-timer="${i}">${ls(r)}</span>
     <span class="note">${a.started?a.running?"計測中":n.timeUp?"タイムアップ":"一時停止中":"未開始"}</span>
     <button class="btn pri" data-act="timer" data-u="${i}" data-t="start" ${a.started?"disabled":""}>7分スタート</button>
-    <details class="trouble"><summary>トラブル時</summary>
+    <details class="trouble" ${a.started&&!a.running&&!n.timeUp?"open":""}><summary>トラブル時</summary>
       <button class="btn warn" data-act="timer" data-u="${i}" data-t="pause" ${a.running?"":"disabled"}>一時停止</button>
       <button class="btn warn" data-act="timer" data-u="${i}" data-t="resume" ${a.started&&!a.running&&!n.timeUp?"":"disabled"}>再開</button>
       <button class="btn" data-act="timer" data-u="${i}" data-t="timeup" ${a.started&&!n.timeUp?"":"disabled"}>タイムアップにする</button></details></div>`}function ps(t,e){return _(t)[e]?null:`<div class="panel">先に${{r2:"1Rの確定",r3:"2Rの全組の確定",exr:"3Rの全コースの確定",sf:"ExR phase2 の確定",f:"SFの両組の確定"}[e]}が必要です。</div>`}function fs(t){var r;const e=L(t),n=e.order.find(i=>!(i in e.chosen))??null,s=wt(t),a=P.map(i=>{const c=e.order.filter(o=>e.chosen[o]===i),l=e.capacity-c.length;return`<div class="panel"><h2>${Ot[i]}</h2><p><b class="num" style="font-size:24px">${c.length}/${e.capacity}</b> 残り${l}枠</p>
