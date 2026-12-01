@@ -251,7 +251,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
   }
 
   function apply(r2: R2, cues?: DisplayCue[]) {
-    hud.label.textContent = '宏大杯　' + (r2.phase === 'sd' ? `${r2.label}　サドンデス` : r2.phase === 'needSD' ? `${r2.label}　同点・サドンデス待ち` : r2.label);
+    hud.label.textContent = '宏大杯　' + (r2.phase === 'sd' ? `${r2.label}　サドンデス${r2.sdRemaining !== undefined ? `　残り${r2.sdRemaining}問` : ''}` : r2.phase === 'needSD' ? `${r2.label}　同点・サドンデス待ち` : r2.label);
     hud.label.dataset.group = r2.label;
     hud.left.textContent = String(Math.max(0, r2.seatsToWin - r2.winCount));
     // 演出中に次の状態が来たら、前の演出は即座に完了させる

@@ -36,7 +36,7 @@ function roundHtml(r: DisplayRound): string {
   // サドンデス: 対象者だけを大きく
   if (r.phase === 'sd' || r.phase === 'needSD') {
     const ss = r.seats.map((s, i) => ({ s, i })).filter((x) => r.sdPlayers.includes(x.s.seatNo));
-    return head('SD', 'サドンデス', r.label + (r.phase === 'needSD' ? '　同点・開始待ち' : ''), [['1<em>問</em>', '正解で勝ち抜け'], leftRule], r.questionNo) +
+    return head('SD', 'サドンデス', r.label + (r.phase === 'needSD' ? '　同点・開始待ち' : ''), [['1<em>問</em>', '正解で勝ち抜け'], ...(r.sdRemaining !== undefined ? [[`${r.sdRemaining}<em>問</em>`, '残り問題数', 'rd'] as [string, string, string]] : []), leftRule], r.questionNo) +
       `<div class="body">${grid(ss.length, Math.min(Math.max(ss.length, 1), 4), ss.map(({ s, i }) => card(s, i, `<span class="sub">サドンデス<b>${s.status === 'win' ? '勝ち抜け' : s.status === 'out' ? '失格' : '対象'}</b></span>`, '', { st: stOf(s) })).join(''), 'padding:0 4cqw')}</div>`;
   }
   const n = r.seats.length;
