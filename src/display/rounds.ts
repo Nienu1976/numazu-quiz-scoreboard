@@ -75,10 +75,12 @@ function roundHtml(r: DisplayRound): string {
 
 function courseHtml(c: DisplayCourse, spin: boolean): string {
   const cur = c.courses.find((k) => k.id === c.current);
-  const msg = c.done ? '全員のコースが決定' : cur ? `${cur.id}コース　希望者を確認中` : 'ルーレットで次のコースを決定';
+  // 札には短い語だけ（長文は nameFit で縮みすぎて会場で読めないため）。補足は札の下に大きめで出す
+  const msg = c.done ? '全員決定' : cur ? `${cur.id}コース` : 'ルーレット';
+  const sub = c.done ? '全員のコースが決まりました' : cur ? '希望者を確認中' : '次のコースを決めます';
   return head('3R', '第3ラウンド　コース選択', 'ルーレットで出たコースの希望者が入る（定員超過は2R抜け順→1R順位）', [[`${c.capacity}<em>人</em>`, '各コース定員'], [`${c.chosenCount}/${c.total}`, 'コース決定']]) +
     `<div class="body"><div class="c3"><div class="now"><span class="lbl">いま</span>
-      <div class="card lead" style="--fs:.82cqw;height:17cqw"><div class="face"><div class="band"><span class="seat">${cur ? esc(cur.id) : 'ROULETTE'}</span></div><div class="nm" ${nameFit(msg)}>${esc(msg)}</div></div></div></div>
+      <div class="card lead" style="--fs:1.6cqw;height:17cqw"><div class="face"><div class="band"><span class="seat">${cur ? esc(cur.id) : 'ROULETTE'}</span></div><div class="nm" ${nameFit(msg)}>${esc(msg)}</div></div></div><div class="nowsub" style="font-size:1.9cqw;font-weight:700;margin-top:.8cqw;text-align:center">${esc(sub)}</div></div>
       ${c.courses.map((k) => `<div class="course ${k.remaining <= 0 ? 'full' : ''} ${c.current === k.id ? 'cur' : ''}"><h3>${esc(k.name)}<small>コース${k.id}</small></h3>
         <div class="left">残り<b>${Math.max(0, k.remaining)}</b>枠${k.remaining < 0 ? `　定員超過 ${-k.remaining}人` : k.remaining === 0 ? '　締切' : ''}</div>
         <div class="slots">${Array.from({ length: Math.max(c.capacity, k.members.length) }, (_, i) => { const m = k.members[i]; return m ? `<div class="slot f pg"><span>${esc(m.displayName)}</span></div>` : `<div class="slot">${i + 1}</div>`; }).join('')}</div></div>`).join('')}

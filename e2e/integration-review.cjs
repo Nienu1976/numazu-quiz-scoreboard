@@ -254,7 +254,7 @@ const AFF = ['沼津東高OB', '静岡大学', '三島北高', '富士宮クイ�
   const R1 = await roll('1回目');
   check(['A', 'B', 'C'].includes(R1.cur) && R1.cue && R1.cue.courseIndex === ['A', 'B', 'C'].indexOf(R1.cur) && R1.spinEl > 0, '3R-1',
     `ルーレット: ${R1.cur}コースが出る。表示画面にルーレット演出（cue courseIndex=${R1.cue?.courseIndex}, .spin=${R1.spinEl}）`);
-  check((await displayText()).includes(`${R1.cur}コース　希望者を確認中`), '3R-2', '表示画面に「○コース 希望者を確認中」');
+  check(((t) => t.includes(`${R1.cur}コース`) && t.includes('希望者を確認中'))(await displayText()), '3R-2', '表示画面に「○コース 希望者を確認中」');
   const w1 = await wishList();
   check(JSON.stringify(w1.map((x) => x.n)) === JSON.stringify(expectedOrder), '3R-3', `希望者ボタンの並び = 2R抜け順→1R順位（${w1.length}人一致: ${JSON.stringify(w1.map((x) => x.n)) === JSON.stringify(expectedOrder)}）`);
   if (JSON.stringify(w1.map((x) => x.n)) !== JSON.stringify(expectedOrder)) fs.writeFileSync(path.join(OUT, 'course_order.json'), JSON.stringify({ observed: w1.map((x) => x.n), expectedOrder }, null, 0));
@@ -311,7 +311,7 @@ const AFF = ['沼津東高OB', '静岡大学', '三島北高', '富士宮クイ�
   check(await has('[data-act=make-3r]') && !(await has('[data-act=roulette-random]')), '3R-16', '全員決定で「3Rを開始」ボタンが出て、ルーレットは出ない');
   {
     const dt = await displayText();
-    check(expectedOrder.every((n) => dt.includes(n)) && dt.includes('全員のコースが決定'), '3R-17', '表示画面に全30人の表示名と「全員のコースが決定」');
+    check(expectedOrder.every((n) => dt.includes(n)) && dt.includes('全員のコースが決まりました'), '3R-17', '表示画面に全30人の表示名と「全員のコースが決定」');
   }
   await shot('3R_コース選択_完了', 1500);
 
