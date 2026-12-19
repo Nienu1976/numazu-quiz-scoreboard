@@ -65,6 +65,7 @@
 ## 3. 検証
 - [x] ルール仕様とエンジンの突き合わせレビュー — qa-reviewer（review_engine.md。重大2・中5・軽微3）
 - [x] E2E（Playwright）通しシナリオ 1R→F — qa-reviewer（e2e/integration-review.cjs、review_integration.md。重大0・中4・軽微4）
+- [x] 統合検証の再実行（新3Rコース選択・1R同点の決め手に追従）— qa-reviewer（2026-12-19。66項目すべてOK、アプリのバグなし、軽微1件 L-6）
 - [ ] Windows＋デュアルモニター実機確認チェックリスト — qa-reviewer
 - [ ] 初見ユーザーによる操作テスト — qa-reviewer
 

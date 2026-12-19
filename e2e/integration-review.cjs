@@ -3,6 +3,8 @@
 //   (cd app && python3 -m http.server 4173 --bind 127.0.0.1) &
 //   NODE_PATH=$(npm root -g) node e2e/integration-review.cjs [http://127.0.0.1:4173] [スクショ保存先]
 // 結果: 標準出力に OK/NG、保存先に表示画面のスクショ(jpg)と results.json。NG があると exit code 1。
+// 注意: 保存先を省略すると docs/.../review_shots/ のコミット済みスクショを上書きする。普段は一時フォルダを指定すること。
+// 2026-12-19: 3Rコース選択（ルーレット→希望者→確定）と 1R同点の決め手に追従。所要 約4分。
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -45,7 +47,7 @@ const AFF = ['沼津東高OB', '静岡大学', '三島北高', '富士宮クイ�
     pg.on('console', (m) => { if (m.type() === 'error') errs.push(`${nm} console: ${m.text()}`); });
     pg.on('dialog', (x) => x.accept());
   }
-  c.setDefaultTimeout(8000); d.setDefaultTimeout(8000);
+  c.setDefaultTimeout(15000); d.setDefaultTimeout(15000);
   await c.goto(`${BASE}/control.html`);
   await d.goto(`${BASE}/display.html`);
 
@@ -81,7 +83,30 @@ const AFF = ['沼津東高OB', '静岡大学', '三島北高', '富士宮クイ�
   // ---------- 1R ----------
   await click('[data-act=rh-players]');
   await click('[data-tab=r1]');
+  // 同点を作る: 受付1〜3番を 99点（ランダム入力は 20〜95点なので、この3人だけの同点ブロックになる）
+  const tieIds = await c.$$eval('input.score', (xs) => xs.slice(0, 3).map((x) => x.dataset.id));
+  const tieNames = await c.$$eval('input.score', (xs) => xs.slice(0, 3).map((x) => x.closest('tr').children[1].innerText.trim()));
+  for (const id of tieIds) {
+    const inp = c.locator(`input.score[data-id="${id}"]`);
+    await inp.fill('99'); await inp.press('Enter'); await sleep(150);
+  }
   await click('[data-act=rh-scores]');
+  const rankCell = async (id) => Number(await c.locator(`input.score[data-id="${id}"]`).locator('xpath=ancestor::tr/td[5]').innerText());
+  const tieInputsShown = await c.locator('input[data-chg=tie]').count();
+  const r0 = await Promise.all(tieIds.map(rankCell));
+  const warn0 = await c.locator('.warn-box').first().innerText().catch(() => '');
+  check(tieInputsShown >= 12 && r0.join() === '1,2,3' && /1位〜3位/.test(warn0), '1R-TB-0',
+    `99点の3人同点: 決め手の入力欄が出る（${tieInputsShown}欄）・未入力では受付番号順で仮決め（${r0.join(',')}）・未解決の警告あり`);
+  const setTie = async (id, f, v) => {
+    const inp = c.locator(`input[data-chg=tie][data-id="${id}"][data-f=${f}]`);
+    await inp.fill(String(v)); await inp.press('Tab'); await sleep(200);
+  };
+  // 前半: 1番30, 2番35, 3番35 → 1番が3位。2番と3番は第1連答で 3番5 > 2番3 → 3番1位, 2番2位
+  await setTie(tieIds[0], 'half', 30); await setTie(tieIds[1], 'half', 35); await setTie(tieIds[2], 'half', 35);
+  await setTie(tieIds[1], 'streak1', 3); await setTie(tieIds[2], 'streak1', 5);
+  const r1c = await Promise.all(tieIds.map(rankCell));
+  const warn1 = await c.locator('.warn-box').first().innerText().catch(() => '');
+  check(r1c.join() === '3,2,1' && !/1位〜3位/.test(warn1), '1R-TB-1', `決め手（前半→第1連答）で順位が入れ替わる（受付1〜3番の順位 ${r1c.join(',')}、期待 3,2,1）・この同点の警告が消える`);
   await shot('1R_集計中');
   await click('[data-act=r1-finalize]');
   await click('[data-tab=r2]');
@@ -90,6 +115,12 @@ const AFF = ['沼津東高OB', '静岡大学', '三島北高', '富士宮クイ�
   check(p.stage === 'r1' && p.r1.finalized && p.r1.rows.length === 60, '1R-1', `1R 確定後の表示データ（${p.stage}, ${p.r1?.rows.length}行）`);
   check(p.r1.rows.every((r) => !('score' in r)), '1R-2', '1R の表示データに点数が含まれない');
   const rankOf = new Map(p.r1.rows.map((r) => [r.displayName, r.rank]));
+  check(tieNames.map((n) => rankOf.get(n)).join() === '3,2,1', '1R-TB-2', `確定後の表示データの順位に決め手が反映（${tieNames.map((n) => `${n}=${rankOf.get(n)}位`).join(', ')}）`);
+  {
+    const pj = JSON.stringify((await msgs()).map((m) => m.payload));
+    const dt = await displayText();
+    check(!/tieInputs|"half"|"streak1"|"streak2"|"rps"/.test(pj) && !/前半|連答|じゃんけん/.test(dt), '1R-TB-3', '決め手の値（前半得点・連答・じゃんけん）は表示データにも表示画面にも出ない');
+  }
 
   // ---------- 2R 組分け（mod 5） ----------
   await click('[data-act=make-groups]');
@@ -198,24 +229,91 @@ const AFF = ['沼津東高OB', '静岡大学', '三島北高', '富士宮クイ�
     await finalizeUnit();
   }
 
-  // ---------- 3R コース選択（抜け順 → 1R順位） ----------
+  // ---------- 3R コース選択（ルーレット → 希望者 → 確定。定員超過は 2R抜け順→1R順位、最後のコースは残り全員） ----------
   await click('[data-tab=r3]');
   await shot('3R_コース選択_開始');
   const winners = r2Final.flatMap((g) => g.seats.filter((s) => s.status === 'win').map((s) => ({ n: s.displayName, w: s.winOrder, r: rankOf.get(s.displayName) })));
   const expectedOrder = winners.sort((a, b) => a.w - b.w || a.r - b.r).map((x) => x.n);
-  const observed = [];
-  await click('[data-act=roulette]');
-  await shot('3R_ルーレット', 1500);
-  for (let i = 0; i < 30 && (await has('[data-act=course-pick]:not([disabled])')); i++) {
+  // 操作画面の希望者ボタン（並び = 優先順位）
+  const wishList = async () => c.$$eval('[data-act=course-wish]', (bs) => bs.map((x) => ({ id: x.dataset.id, n: x.childNodes[0].textContent.trim(), on: x.classList.contains('on'), cut: x.classList.contains('cut') })));
+  const wish = async (name) => { const w = (await wishList()).find((x) => x.n === name); await click(`[data-act=course-wish][data-id="${w.id}"]`); };
+  const memOf = (q, id) => q.course.courses.find((k) => k.id === id).members.map((m) => m.displayName);
+  const roll = async (tag) => {
+    const nBefore = allMsgs.length;
+    await click('[data-act=roulette-random]');
+    await sleep(250);
+    const spinEl = await d.locator('.spin').count();
+    await shot(`3R_ルーレット_${tag}`, 900);
     const q = await lastPayload();
-    if (q.stage === 'course' && q.course.nextChooser) observed.push(q.course.nextChooser.displayName);
-    const open = await c.locator('[data-act=course-pick]:not([disabled])').count();
-    await click('[data-act=course-pick]:not([disabled])', i % open);
-    if (i === 4) await shot('3R_コース選択_途中', 400);
+    const cue = allMsgs.slice(nBefore).flatMap((m) => m.cues).find((cu) => cu.kind === 'roulette');
+    return { q, cur: q.course.current, cue, spinEl };
+  };
+  const w0 = await wishList();
+  check(w0.length === 0 && (await has('[data-act=roulette-random]')) && !(await has('[data-act=make-3r]')), '3R-0', 'コース選択の初期状態: ルーレット待ち（希望者ボタン・3R開始ボタンなし）');
+  // 1回目: 12人が希望（定員10を超過）
+  const R1 = await roll('1回目');
+  check(['A', 'B', 'C'].includes(R1.cur) && R1.cue && R1.cue.courseIndex === ['A', 'B', 'C'].indexOf(R1.cur) && R1.spinEl > 0, '3R-1',
+    `ルーレット: ${R1.cur}コースが出る。表示画面にルーレット演出（cue courseIndex=${R1.cue?.courseIndex}, .spin=${R1.spinEl}）`);
+  check((await displayText()).includes(`${R1.cur}コース　希望者を確認中`), '3R-2', '表示画面に「○コース 希望者を確認中」');
+  const w1 = await wishList();
+  check(JSON.stringify(w1.map((x) => x.n)) === JSON.stringify(expectedOrder), '3R-3', `希望者ボタンの並び = 2R抜け順→1R順位（${w1.length}人一致: ${JSON.stringify(w1.map((x) => x.n)) === JSON.stringify(expectedOrder)}）`);
+  if (JSON.stringify(w1.map((x) => x.n)) !== JSON.stringify(expectedOrder)) fs.writeFileSync(path.join(OUT, 'course_order.json'), JSON.stringify({ observed: w1.map((x) => x.n), expectedOrder }, null, 0));
+  const pick1 = [29, 0, 15, 3, 27, 8, 1, 20, 11, 5, 25, 2]; // 優先順位の添字。押す順はばらばら
+  for (const k of pick1) await wish(expectedOrder[k]);
+  const w1b = await wishList();
+  const cut1 = w1b.filter((x) => x.cut).map((x) => x.n);
+  check(w1b.filter((x) => x.on).length === 12 && JSON.stringify(cut1) === JSON.stringify([expectedOrder[27], expectedOrder[29]]), '3R-4',
+    `希望12人のうち優先順位の下位2人に「定員外」（${cut1.join('・')}）`);
+  {
+    const q = await lastPayload(); const dt = await displayText();
+    const leak = pick1.map((k) => expectedOrder[k]).filter((n) => dt.includes(n));
+    check(!JSON.stringify(q.course).includes('wish') && leak.length === 0 && memOf(q, R1.cur).length === 0, '3R-5', `確定前は希望者の名前を表示データ・表示画面に出さない（表示に出た名前 ${leak.length}件）`);
   }
-  if (JSON.stringify(observed) !== JSON.stringify(expectedOrder)) fs.writeFileSync(path.join(OUT, 'course_order.json'), JSON.stringify({ observed, expectedOrder, winners: r2Final.map((g) => g.seats.map((x) => [x.displayName, x.status, x.winOrder])) }, null, 0));
-  check(JSON.stringify(observed) === JSON.stringify(expectedOrder), '3R-1', `コース選択順 = 2R抜け順→1R順位（${observed.length}人一致: ${JSON.stringify(observed) === JSON.stringify(expectedOrder)}）`);
-  await shot('3R_コース選択_完了');
+  await shot('3R_希望受付中', 300);
+  await click('[data-act=course-confirm]');
+  let q = await lastPayload();
+  const exp1 = [...pick1].sort((x, y) => x - y).slice(0, 10).map((k) => expectedOrder[k]);
+  check(JSON.stringify(memOf(q, R1.cur)) === JSON.stringify(exp1), '3R-6', `定員超過: 優先順位の上位10人が ${R1.cur}コースに入る（一致: ${JSON.stringify(memOf(q, R1.cur)) === JSON.stringify(exp1)}）`);
+  check(q.course.courses.every((k) => k.members.every((m) => Object.keys(m).join() === 'displayName')), '3R-7', 'コース確定メンバーの表示データは表示名のみ');
+  {
+    const dt = await displayText();
+    check(exp1.every((n) => dt.includes(n)), '3R-8', `表示画面に ${R1.cur}コースの確定メンバー10人の表示名が出る`);
+  }
+  await shot('3R_1コース確定', 600);
+  check(await c.locator(`[data-act=roulette][data-ci="${['A', 'B', 'C'].indexOf(R1.cur)}"]`).isDisabled(), '3R-9', `確定した ${R1.cur}コースは「${R1.cur}で止める」が押せない`);
+  // 2回目: 定員ちょうど。まず9人で確定 → 最後のコースが11人（超過警告）→ 1手戻す → 10人目を足して確定
+  const R2 = await roll('2回目');
+  check(R2.cur && R2.cur !== R1.cur, '3R-10', `2回目のルーレットは未確定コースだけ（${R1.cur} → ${R2.cur}）`);
+  const pick2 = [29, 27, 4, 6, 7, 9, 10, 12, 13];
+  for (const k of pick2) await wish(expectedOrder[k]);
+  check(/残りのコースに未割当の全員が自動で入ります/.test(await c.locator('main').innerText()), '3R-11', '2つ目のコースでは「確定すると残り全員が最後のコースに入る」案内が出る');
+  await click('[data-act=course-confirm]');
+  q = await lastPayload();
+  const last = ['A', 'B', 'C'].find((x) => x !== R1.cur && x !== R2.cur);
+  const ctrlTxt = await c.locator('main').innerText();
+  const dtOver = await displayText();
+  check(q.course.done && q.course.overflow === last && memOf(q, last).length === 11 && /定員 10 人を超えています/.test(ctrlTxt) && /定員超過/.test(dtOver), '3R-12',
+    `9人で確定すると最後の${last}コースに残り11人が自動で入り、超過警告（操作画面・表示画面とも）`);
+  await shot('3R_定員超過の警告', 600);
+  await click('[data-act=course-undo]');
+  q = await lastPayload();
+  const w2 = await wishList();
+  check(q.course.current === R2.cur && !q.course.done && w2.filter((x) => x.on).length === 9, '3R-13', `1手戻すで ${R2.cur}コースの希望受付（9人選択済み）に戻る`);
+  await wish(expectedOrder[14]);
+  await click('[data-act=course-confirm]');
+  q = await lastPayload();
+  const exp2 = [...pick2, 14].sort((x, y) => x - y).map((k) => expectedOrder[k]);
+  const used = new Set([...exp1, ...exp2]);
+  const exp3 = expectedOrder.filter((n) => !used.has(n));
+  check(JSON.stringify(memOf(q, R2.cur)) === JSON.stringify(exp2), '3R-14', `定員内（10人ちょうど）: 希望者全員が ${R2.cur}コースに入る（前回の定員外2人を含む）`);
+  check(q.course.done && !q.course.overflow && JSON.stringify(memOf(q, last)) === JSON.stringify(exp3) && q.course.chosenCount === 30, '3R-15',
+    `最後の${last}コースは残り${exp3.length}人が自動で入り、超過なし・全30人決定`);
+  check(await has('[data-act=make-3r]') && !(await has('[data-act=roulette-random]')), '3R-16', '全員決定で「3Rを開始」ボタンが出て、ルーレットは出ない');
+  {
+    const dt = await displayText();
+    check(expectedOrder.every((n) => dt.includes(n)) && dt.includes('全員のコースが決定'), '3R-17', '表示画面に全30人の表示名と「全員のコースが決定」');
+  }
+  await shot('3R_コース選択_完了', 1500);
 
   // バックアップJSON → 別コンテキストで復元して続行
   const [dl] = await Promise.all([c.waitForEvent('download'), click('[data-act=bk-export]')]);
@@ -236,16 +334,18 @@ const AFF = ['沼津東高OB', '静岡大学', '三島北高', '富士宮クイ�
     const units = await c2.locator('[data-act=unit-sel]').count();
     if (units) { await c2.click('[data-act=rh-step]'); }
     const qOf = async () => Number(await c2.locator('.qno .num').first().innerText());
-    await c2.click('[data-act=unit-sel] >> nth=1'); // B コースを先に始める
+    const aNow = await qOf();
+    await c2.click('[data-act=unit-sel] >> nth=1'); // A が終わる前に B を選ぶ
     const bStart = await qOf();
+    const bBanner = await c2.locator('.banner').first().innerText().catch(() => '');
+    const bBtns = await c2.locator('.pb:not([disabled])').count();
     for (let i = 0; i < 3; i++) await c2.click('[data-act=rh-step]');
     const bNow = await qOf();
     await c2.click('[data-act=unit-sel] >> nth=0');
-    const aNow = await qOf();
-    await c2.click('[data-act=unit-sel] >> nth=1');
-    const bAfter = await qOf();
-    note('QNO-ORD', `3R を作成順と違う順に進めた場合: A は1手進行済み（Q.${aNow} を表示）、B を先に3手進めると B は Q.${bStart} から始まり現在 Q.${bNow}。A に戻ると A は Q.${aNow}、B は再表示で Q.${bAfter}`);
-    check(!(aNow <= bNow && aNow >= bStart), 'QNO-4', `別コースを先に進めても通し問題番号が重複しない（A=Q.${aNow}, B=Q.${bStart}〜${bNow}）`);
+    const aAfter = await qOf();
+    note('QNO-ORD', `3R: A を1手進めた後（A は Q.${aNow}）、A の終了前に B を選ぶと B は Q.${bStart}、「1手進める」3回後も Q.${bNow}。A に戻ると Q.${aAfter}`);
+    check(/前の「Aコース」が終わってから入力できます/.test(bBanner) && bBtns === 0 && bNow === bStart && aAfter === aNow, 'QNO-4',
+      `前のコースが終わるまで次のコースは入力できない（通し問題番号の重複防止。帯「${bBanner.slice(0, 30)}…」、押せるボタン ${bBtns}）`);
     check(ok3r === 1 && units === 3 && e2.length === 0, 'BK-1', `バックアップを別コンテキストに読み込み、3R作成・1手進行できる（3R開始ボタン=${ok3r}, ユニット=${units}, エラー=${e2.length}）`);
     await ctx2.close();
     fs.rmSync(bkPath, { force: true });
@@ -361,6 +461,17 @@ const AFF = ['沼津東高OB', '静岡大学', '三島北高', '富士宮クイ�
   await shot('F_優勝', 2500);
   p = await lastPayload();
   check(p.round.phase === 'done' && p.round.winCount === 1, 'F-3', `優勝者が決まる（勝ち抜け${p.round.winCount}）`);
+  await shot('F_優勝演出_自動再生後', 6000);
+  const champPanel = await c.locator('#champ-panel:not([hidden])').count();
+  const steps2 = [];
+  for (const nm of ['準優勝以下', '出航']) {
+    if (await c.locator('#champ-panel [data-c=next]:not([disabled])').count()) {
+      await c.locator('#champ-panel [data-c=next]').click();
+      steps2.push((await lastPayload()).round.champStep);
+      await shot(`F_優勝演出_${nm}`, 4000);
+    }
+  }
+  check(champPanel === 1 && steps2.join() === '1,2', 'F-4', `優勝演出パネルが出て「次へ」で 準優勝以下→出航 に進む（champStep ${steps2.join('→')}）`);
   await finalizeUnit();
   await shot('F_確定後', 800);
 
