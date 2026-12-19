@@ -13,7 +13,7 @@ export interface EntryRow {
 }
 export interface SiteConfig {
   event: { name: string; subtitle: string; dateISO: string; dateLabel: string;
-    venue: string | null; schedule: string | null; fee: string | null; terms: string | null; inquiry: string | null };
+    organizer: string | null; genre: string | null; eligibility: string | null; venue: string | null; schedule: string | null; fee: string | null; terms: string | null; inquiry: string | null };
   entry: { capacity: number; overflow: 'waitlist' | 'close'; autoPromote: boolean;
     opensAt: string | null; closesAt: string | null; privacyNotice: string };
 }
