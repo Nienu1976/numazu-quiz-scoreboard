@@ -64,3 +64,23 @@ $('del-all').addEventListener('click', async () => {
   if (!r.ok) { alert(r.data?.message ?? '削除に失敗しました'); return; }
   alert(`${r.data.deleted}件を削除しました。`); load();
 });
+
+// ---- スプレッドシート連携 ----
+const syncMsg = (j) => {
+  if (!j.configured) return '未設定（Cloudflare に SHEET_SYNC_URL / SHEET_SYNC_SECRET を設定すると有効になります）';
+  if (!j.last) return '設定済み。まだ送信していません';
+  const t = new Date(j.last.at).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' });
+  return j.last.ok ? `最終同期 ${t}（成功・${j.last.count}件）` : `最終同期 ${t}（失敗: ${j.last.message}）`;
+};
+function showSync(j) {
+  const s = $('sync-st'); s.textContent = syncMsg(j); s.className = 'hint' + (j.configured && j.last && !j.last.ok ? ' bad' : '');
+  $('sync-now').disabled = !j.configured;
+}
+async function loadSync() { const r = await api('/api/admin/sync'); if (r.ok) showSync(r.data); }
+$('sync-now').addEventListener('click', async () => {
+  const b = $('sync-now'); b.disabled = true; $('sync-st').textContent = '送信中…';
+  const r = await api('/api/admin/sync', { method: 'POST' });
+  if (r.data && r.data.configured !== undefined) showSync(r.data); else $('sync-st').textContent = r.data?.message ?? '送信に失敗しました';
+  b.disabled = !(r.data && r.data.configured);
+});
+loadSync();

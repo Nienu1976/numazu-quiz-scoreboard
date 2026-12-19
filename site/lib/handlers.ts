@@ -3,6 +3,7 @@ import { siteConfig, entryState, publicConfig } from './config';
 import { validateEntry, dedupeKey, clean, normEmail } from './validate';
 import { verifyTurnstile } from './turnstile';
 import { toCsv } from './csv';
+import { scheduleSync, type WaitUntil } from './sheetsync';
 import { json, err, receiptNo, parseReceipt } from './respond';
 
 const MAX_BODY = 8 * 1024;
@@ -34,7 +35,7 @@ export async function listPublic(env: Env): Promise<Response> {
   });
 }
 
-export async function postEntry(request: Request, env: Env, now = new Date()): Promise<Response> {
+export async function postEntry(request: Request, env: Env, now = new Date(), wu?: WaitUntil): Promise<Response> {
   const origin = request.headers.get('Origin');
   if (origin && new URL(origin).host !== new URL(request.url).host) return err(403, 'bad_origin', '不正なリクエストです');
   const text = await request.text();
@@ -69,6 +70,7 @@ export async function postEntry(request: Request, env: Env, now = new Date()): P
     if (!res.meta.changes) return err(403, 'full', '定員に達したため受付を締め切りました');
     const id = res.meta.last_row_id as number;
     const row = await env.DB.prepare(`SELECT status FROM entries WHERE id = ?`).bind(id).first<{ status: Status }>();
+    await scheduleSync(env, wu, now);
     return json({ ok: true, receiptNo: receiptNo(id), status: row?.status ?? 'confirmed', displayName }, 201);
   } catch (e) {
     if (isUnique(e)) return err(409, 'duplicate', '同じ氏名・ふりがなの方がすでにエントリー済みです。心当たりがない場合は運営へご連絡ください');
@@ -77,7 +79,7 @@ export async function postEntry(request: Request, env: Env, now = new Date()): P
 }
 
 /** 本人キャンセル: 受付番号＋メールアドレスが一致したときだけ取消す。不一致の理由は区別して返さない */
-export async function cancelEntry(request: Request, env: Env, now = new Date()): Promise<Response> {
+export async function cancelEntry(request: Request, env: Env, now = new Date(), wu?: WaitUntil): Promise<Response> {
   const origin = request.headers.get('Origin');
   if (origin && new URL(origin).host !== new URL(request.url).host) return err(403, 'bad_origin', '不正なリクエストです');
   const text = await request.text();
@@ -95,6 +97,7 @@ export async function cancelEntry(request: Request, env: Env, now = new Date()):
   if (!cur || cur.status === 'cancelled' || normEmail(cur.contact) !== email) return notFound();
   await env.DB.prepare(`UPDATE entries SET status = 'cancelled', updated_at = ? WHERE id = ?`).bind(now.toISOString(), id).run();
   if (cur.status === 'confirmed') await promoteWaitlist(env, now);
+  await scheduleSync(env, wu, now);
   return json({ ok: true, receiptNo: receiptNo(id) });
 }
 
@@ -121,7 +124,7 @@ async function promoteWaitlist(env: Env, now: Date) {
   ).bind(now.toISOString(), siteConfig.entry.capacity).run();
 }
 
-export async function adminPatch(env: Env, idStr: string, request: Request, now = new Date()): Promise<Response> {
+export async function adminPatch(env: Env, idStr: string, request: Request, now = new Date(), wu?: WaitUntil): Promise<Response> {
   const id = parseReceipt(idStr);
   if (id === null) return err(400, 'bad_id', 'IDが不正です');
   let body: Record<string, unknown>;
@@ -152,17 +155,19 @@ export async function adminPatch(env: Env, idStr: string, request: Request, now 
   }
   if (cur.status === 'confirmed' && status !== 'confirmed') await promoteWaitlist(env, now);
   const row = await env.DB.prepare(`SELECT ${ADMIN_COLS} FROM entries WHERE id = ?`).bind(id).first<EntryRow>();
+  await scheduleSync(env, wu, now);
   return json({ ok: true, entry: adminView(row!) });
 }
 
 /** 取消（物理削除はしない。状態を cancelled にする） */
-export async function adminCancel(env: Env, idStr: string, now = new Date()): Promise<Response> {
+export async function adminCancel(env: Env, idStr: string, now = new Date(), wu?: WaitUntil): Promise<Response> {
   const id = parseReceipt(idStr);
   if (id === null) return err(400, 'bad_id', 'IDが不正です');
   const cur = await env.DB.prepare(`SELECT status FROM entries WHERE id = ?`).bind(id).first<{ status: Status }>();
   if (!cur) return err(404, 'not_found', '該当するエントリーがありません');
   await env.DB.prepare(`UPDATE entries SET status = 'cancelled', updated_at = ? WHERE id = ?`).bind(now.toISOString(), id).run();
   if (cur.status === 'confirmed') await promoteWaitlist(env, now);
+  await scheduleSync(env, wu, now);
   return json({ ok: true });
 }
 
@@ -182,10 +187,11 @@ export async function adminCsv(env: Env, url: URL): Promise<Response> {
 }
 
 /** 大会後の個人情報削除。全件を物理削除する（呼び出し側の画面で確認済みであること） */
-export async function adminDeleteAll(env: Env, request: Request): Promise<Response> {
+export async function adminDeleteAll(env: Env, request: Request, wu?: WaitUntil): Promise<Response> {
   let body: Record<string, unknown> = {};
   try { body = await request.json(); } catch { /* 空 */ }
   if (body.confirm !== 'DELETE_ALL') return err(400, 'confirm_required', '全件削除には確認が必要です');
   const res = await env.DB.prepare(`DELETE FROM entries`).run();
+  await scheduleSync(env, wu);
   return json({ ok: true, deleted: res.meta.changes });
 }

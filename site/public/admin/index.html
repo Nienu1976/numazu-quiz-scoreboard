@@ -10,6 +10,7 @@
     <a class="btn dark" id="csv2" href="/api/admin/export.csv?include=waitlist" download>CSV（キャンセル待ちも含む）</a>
   </div>
   <p class="hint">CSVは操作画面の「参加者CSV読込」にそのまま使えます（列：氏名・表示名・所属・ふりがな・連絡先（メールアドレス））。</p>
+  <div class="tools"><button type="button" class="btn dark" id="sync-now">スプレッドシートへ今すぐ送る</button><span class="hint" id="sync-st">確認中…</span></div>
   <div class="tbl-wrap"><table class="adm-t"><thead><tr><th>番号</th><th>状態</th><th>氏名</th><th>ふりがな</th><th>表示名</th><th>所属</th><th>メール</th><th>受付日時</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></div>
   <div class="danger"><h3>大会後の個人情報削除</h3><p class="hint">全エントリー（取消済みを含む）を完全に削除します。元に戻せません。削除前に必ずCSVを書き出してください。</p><button type="button" class="btn red" id="del-all">全件削除…</button></div>
 </div></section></main>

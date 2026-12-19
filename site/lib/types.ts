@@ -5,6 +5,8 @@ export interface Env {
   CF_ACCESS_TEAM_DOMAIN?: string;
   CF_ACCESS_AUD?: string;
   ACCESS_BYPASS_LOCAL?: string;
+  SHEET_SYNC_URL?: string;     // GAS ウェブアプリのURL（secret として設定）
+  SHEET_SYNC_SECRET?: string;  // GAS のスクリプトプロパティ SYNC_SECRET と同じ値（secret）
 }
 export type Status = 'confirmed' | 'waitlist' | 'cancelled';
 export interface EntryRow {
