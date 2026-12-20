@@ -43,7 +43,7 @@ self.addEventListener('fetch', (e) => {
   };
 }
 
-// 操作画面（control.html）と表示画面（display.html）の2エントリ。GitHub Pages 配下でも動くよう相対パス。
+// 操作画面（control.html）・表示画面（display.html）・スラッシュ入力（slash.html、担当端末用）の3エントリ。GitHub Pages 配下でも動くよう相対パス。
 export default defineConfig({
   base: './',
   plugins: [pwaPlugin()],
@@ -53,6 +53,7 @@ export default defineConfig({
       input: {
         control: resolve(__dirname, 'control.html'),
         display: resolve(__dirname, 'display.html'),
+        slash: resolve(__dirname, 'slash.html'),
       },
     },
   },

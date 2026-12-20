@@ -1,0 +1,52 @@
+@import '../display/fonts/biz-udpgothic-700.css';
+:root{
+  color-scheme:dark;
+  --ai:#0e2240;--sea:#0a1a33;--kinari:#e9dfc6;--kinari2:#d8ccad;--shiro:#f6f3ec;
+  --aka:#c8102e;--koku:#1f2b26;--ink:#141414;--sig:#3ee08f;--p-y:#f0b400;--mute:#7d8aa3;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--sea);color:var(--shiro);font:16px/1.5 "BIZ UDPGothic",system-ui,sans-serif;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#app{max-width:760px;margin:0 auto;padding:0 12px calc(24px + env(safe-area-inset-bottom))}
+button{font:inherit;cursor:pointer}
+.conn{display:flex;align-items:center;gap:12px;margin:0 -12px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;border-bottom:4px solid #000;position:sticky;top:0;z-index:5}
+.conn b{font-size:22px;line-height:1.2}
+.conn small{display:block;font-size:13px;opacity:.9;line-height:1.35}
+.conn .dot{flex:none;width:18px;height:18px;border:3px solid #000;background:#fff}
+.conn.ok{background:#1d8a4b}.conn.ok .dot{background:var(--sig)}
+.conn.quiet{background:#8a6a00}.conn.quiet .dot{background:var(--p-y)}
+.conn.error{background:var(--aka)}.conn.error .dot{background:#fff}
+.conn.off{background:#3a4660}.conn.off .dot{background:#9aa5bd}
+.qhead{display:flex;align-items:center;gap:8px;margin:14px 0 8px}
+.qhead .nav{flex:none;width:52px;height:52px;background:var(--shiro);color:var(--ink);border:3px solid #000;font-size:26px;font-weight:700}
+.qhead .qn{flex:1;text-align:center;background:var(--shiro);color:var(--ink);border:3px solid var(--aka);padding:4px 8px}
+.qhead .qn small{display:block;font-size:12px;color:#555}
+.qhead .qn input{width:100%;border:0;background:transparent;font:900 34px/1.1 "BIZ UDPGothic",sans-serif;text-align:center;color:var(--ink)}
+.follow{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--kinari2);min-height:32px;margin-bottom:6px}
+.follow button{background:var(--p-y);color:var(--ink);border:2px solid #000;padding:4px 10px;font-weight:700}
+.text{background:var(--shiro);color:var(--ink);border:3px solid #000;padding:12px 8px;font-size:clamp(22px,6.2vw,34px);line-height:1;min-height:150px;word-break:break-all}
+.text .ch{display:inline-block;min-width:1.15em;height:1.7em;margin:2px 1px;padding:0;border:0;background:transparent;color:#9a9684;font:inherit;line-height:1.7em;border-radius:0}
+.text .ch.r{color:var(--ink);font-weight:700;background:#efe3b9}
+.text .ch:active{background:var(--p-y)}
+.text .sl{display:inline-block;width:.5em;height:1.7em;margin:2px 0;background:var(--aka);color:var(--aka);overflow:hidden;vertical-align:top;transform:skewX(-18deg)}
+.text .empty{font-size:16px;color:#555;line-height:1.6}
+.rec{min-height:26px;margin:8px 0;font-size:14px;color:var(--kinari2)}
+.rec b{color:var(--sig)}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.acts button{min-height:56px;border:3px solid #000;background:var(--shiro);color:var(--ink);font-weight:700;font-size:17px;padding:6px}
+.acts .full{background:var(--ink);color:var(--shiro);border-color:var(--shiro)}
+.acts .skip{background:#3a4660;color:var(--shiro);border-color:#000}
+.acts .next{grid-column:1/-1;background:var(--p-y);min-height:64px;font-size:20px}
+.acts button:disabled{opacity:.35}
+details{margin-top:18px;background:var(--ai);border:2px solid #000}
+summary{padding:12px 14px;font-weight:700;cursor:pointer}
+.set{padding:0 14px 14px;display:grid;gap:10px}
+.set label{display:grid;gap:4px;font-size:14px;color:var(--kinari2)}
+.set input[type=text],.set input[type=password],.set input[type=url]{width:100%;font:16px/1.3 "BIZ UDPGothic",sans-serif;padding:10px;border:2px solid #000;background:var(--shiro);color:var(--ink)}
+.set .row{display:flex;flex-wrap:wrap;gap:8px}
+.set .btn{background:var(--shiro);color:var(--ink);border:2px solid #000;padding:10px 12px;font-weight:700;min-height:44px}
+.set .btn.danger{background:var(--aka);color:#fff}
+.set .note{font-size:13px;color:var(--kinari2)}
+.warn{background:#3a2a00;border:2px solid var(--p-y);padding:8px 10px;font-size:14px;margin:8px 0}
+.warn.bad{background:#3a0a14;border-color:var(--aka)}
+@media (min-width:700px){ .text{font-size:34px} }

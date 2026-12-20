@@ -99,4 +99,14 @@ export interface DisplayCue { id: string; group: number; kind: CueKind; seat?: n
  * state はスナップショット（描画の正）。cues が付いたときだけ演出を再生する。
  * cues が無い state（1手戻す・組切替・再接続・初回・手動の状態変更）は演出なしで即座に反映する。
  */
-export type ChannelMessage = { type: 'state'; payload: DisplayPayload; cues?: DisplayCue[] } | { type: 'hello' };
+export type ChannelMessage = { type: 'state'; payload: DisplayPayload; cues?: DisplayCue[] } | { type: 'hello' } | { type: 'slash'; cue: SlashCue };
+
+/**
+ * スラッシュ（問題文の「読まれたところまで」）。中継 → 操作画面 → 表示画面。
+ * id は一意（担当端末が付ける cid）。表示側は同じ id を二度出さない。qno は表示画面が「いまの問題か」を判定するのにだけ使い、画面には出さない。
+ * pos は先頭から数えた文字数（コードポイント）。この直後にスラッシュを置く。
+ */
+export interface SlashCue { id: string; qno: number; text: string; pos: number }
+
+/** 操作画面 → 中継に送る「いまの問題」。active=false はスラッシュ対象外（ペーパーの1R・ExR第1部・問題が出ていない時など） */
+export interface SlashTarget { qno: number; active: boolean; label: string }

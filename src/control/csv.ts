@@ -1,6 +1,6 @@
 // 参加者CSVの読み込み。ヘッダ付き（日本語/英語の別名可）と、ヘッダなし（氏名,表示名,卒業期,ふりがな,連絡先の順）に対応。
 
-export function parseCsv(text: string): string[][] {
+export function parseCsv(text: string, delim = ','): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cur = '';
@@ -12,7 +12,7 @@ export function parseCsv(text: string): string[][] {
       if (c === '"') { if (t[i + 1] === '"') { cur += '"'; i++; } else q = false; }
       else cur += c;
     } else if (c === '"') q = true;
-    else if (c === ',') { row.push(cur); cur = ''; }
+    else if (c === delim) { row.push(cur); cur = ''; }
     else if (c === '\n' || c === '\r') {
       if (c === '\r' && t[i + 1] === '\n') i++;
       row.push(cur); cur = '';
