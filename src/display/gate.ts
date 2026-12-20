@@ -28,3 +28,14 @@ export class CueGate {
     return { mode: 'play', cues: fresh };
   }
 }
+
+/** スラッシュの二重受信対策。同じ ID は二度出さない（操作画面の再送・複数経路）。再読み込みで空になるので、直近の1件は再表示される */
+export class SlashGate {
+  private seen = new Set<string>();
+  accept(id: string): boolean {
+    if (this.seen.has(id)) return false;
+    this.seen.add(id);
+    if (this.seen.size > 2000) this.seen = new Set([...this.seen].slice(-500));
+    return true;
+  }
+}

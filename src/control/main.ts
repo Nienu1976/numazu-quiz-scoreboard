@@ -4,6 +4,9 @@ import '../display/fonts/big-shoulders-900.css';
 import '../display/fonts/dela-gothic-one.css';
 import { TIE_FIELDS, canAnswer, canFinalize, rank1R, remainingMs, replayTimer } from '../engine';
 import { CHANNEL_NAME, type ChannelMessage, type DisplayCue } from '../shared/protocol';
+import { slashTargetOf } from '../shared/slashTarget';
+import { SlashRelay } from './slashRelay';
+import { mountSlashPanel, SLASH_BTN_ID } from './slashPanel';
 import { buildCues, buildRoundCues } from '../shared/cues';
 import { introPayload, introSync, mountIntro } from './intro';
 import { championPatch, champSync, mountChampion } from './champion';
@@ -31,11 +34,19 @@ const PLATE_CLS = { red: 'r', blue: 'b', yellow: 'y', green: 'g' } as const;
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
+// スラッシュ中継（既定オフ）。失敗・遅延しても得点操作に影響しない（slashRelay.ts）
+const slashRelay = new SlashRelay({ post: (m) => ch.postMessage(m) });
+const slashPanel = mountSlashPanel(slashRelay);
+
 function broadcast(cues?: DisplayCue[]) {
   const ip = introPayload(data); // 1R結果発表中は発表の表示データを優先（演出は intro.ts が別に送る）
-  ch.postMessage({ type: 'state', payload: ip ?? championPatch(buildPayload(data)), ...(!ip && cues?.length ? { cues } : {}) } satisfies ChannelMessage);
+  const payload = ip ?? championPatch(buildPayload(data));
+  ch.postMessage({ type: 'state', payload, ...(!ip && cues?.length ? { cues } : {}) } satisfies ChannelMessage);
+  try { slashRelay.setTarget(slashTargetOf(payload)); } catch { /* 中継の不具合は得点操作に影響させない */ }
 }
-ch.onmessage = (e: MessageEvent<ChannelMessage>) => { if (e.data.type === 'hello') broadcast(); };
+ch.onmessage = (e: MessageEvent<ChannelMessage>) => {
+  if (e.data.type === 'hello') { broadcast(); try { slashRelay.resendLast(); } catch { /* 無視 */ } }
+};
 
 const rehearsal = getMode() === 'rehearsal';
 let gformMsg = '';
@@ -126,6 +137,7 @@ function render() {
       <label class="hb">バックアップ読み込み<input type="file" id="bkfile" accept=".json,application/json" hidden></label>
       <button class="hb" data-act="snap-open">自動バックアップ</button>
       <button class="hb" data-act="log-csv">記録CSV</button>
+      <button class="hb" id="${SLASH_BTN_ID}" data-act="slash-open" data-state="${slashRelay.status.kind}" title="スラッシュ入力の端末と中継でつなぐ設定（使わなければオフのまま）">${slashRelay.label()}</button>
       <span class="sp"></span>
       <span class="meta ${backupMsg ? 'bad' : ''}">${backupMsg ? esc(backupMsg) : '自動保存中（この画面を閉じても復元されます）'}</span>
       <button class="hb faint" data-act="mode-toggle" title="通しリハーサル用の切替">${rehearsal ? 'リハーサル終了' : 'リハーサル用'}</button>
@@ -297,6 +309,7 @@ app.addEventListener('click', (e) => {
     }
     case 'bk-export': return download(backupFileName(), exportBackup(data), 'application/json');
     case 'log-csv': return download(csvFileName(), eventsCsv(data), 'text/csv');
+    case 'slash-open': return slashPanel.open();
     case 'snap-open': snapOpen = true; return void refreshSnaps();
     case 'snap-close': snapOpen = false; return render();
     case 'snap-now': return set(data, undefined, '手動保存');
@@ -401,6 +414,7 @@ app.addEventListener('submit', (e) => {
 
 render();
 broadcast();
+try { slashRelay.start(); } catch { /* 中継は任意機能 */ }
 
 // SF タイマー: 画面の残り時間だけを毎秒更新（再描画しない）。0になったら timeUp を1回だけ記録して表示画面へ送る
 setInterval(() => {

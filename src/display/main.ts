@@ -2,8 +2,10 @@
 // 本名・ふりがな・連絡先は型にも存在しないため、ここには届かない。
 import './style.css';
 import { CHANNEL_NAME, type ChannelMessage, type DisplayCue, type DisplayPayload, type PlateKey } from '../shared/protocol';
+import { slashTargetOf } from '../shared/slashTarget';
+import { createSlashBand } from './slashBand';
 import { createR2View } from './r2view';
-import { CueGate } from './gate';
+import { CueGate, SlashGate } from './gate';
 import { createIntroView } from './intro';
 import { createRoundsView } from './rounds';
 
@@ -74,6 +76,7 @@ function showPlain(html: string) {
 
 // SF: 残り時間は2DのHUDで最大表示（3Dの時計塔は飾り）
 const sfEl = document.createElement('div');
+sfEl.className = 'sfhud';
 sfEl.style.cssText = 'position:absolute;left:50%;top:9cqw;transform:translateX(-50%);z-index:8;display:none;align-items:center;gap:2cqw;background:#1f2b26;border:.25cqw solid #000;padding:.6cqw 3cqw;color:#eef0e6;font:900 8cqw "Big Shoulders Stencil Display",Impact,sans-serif;pointer-events:none';
 stage.appendChild(sfEl);
 let sfTick: number | undefined;
@@ -93,8 +96,11 @@ function sfHud(t?: { started: boolean; running: boolean; timeUp: boolean; remain
 }
 
 const gate = new CueGate();
+const slashGate = new SlashGate();
+const slashBand = createSlashBand(stage);
 
 function onState(p: DisplayPayload, cues?: DisplayCue[]) {
+  try { slashBand.onQuestion(slashTargetOf(p).qno); } catch { /* スラッシュ帯の不具合で本体の表示を止めない */ }
   const d = gate.handle(p, cues);
   if (d.mode === 'ignore') return; // 再生済みの演出の重複受信
   const R3D = new Set(['3R-A', '3R-B', 'ExR2', 'F', 'SF', '3R-C']);
@@ -164,7 +170,12 @@ function onState(p: DisplayPayload, cues?: DisplayCue[]) {
 }
 
 const ch = new BroadcastChannel(CHANNEL_NAME);
-ch.onmessage = (e: MessageEvent<ChannelMessage>) => { if (e.data.type === 'state') onState(e.data.payload, e.data.cues); };
+ch.onmessage = (e: MessageEvent<ChannelMessage>) => {
+  if (e.data.type === 'state') onState(e.data.payload, e.data.cues);
+  else if (e.data.type === 'slash') {
+    try { if (slashGate.accept(e.data.cue.id)) slashBand.onCue(e.data.cue, Date.now()); } catch { /* 無視 */ }
+  }
+};
 ch.postMessage({ type: 'hello' } satisfies ChannelMessage); // 操作画面に最新状態の再送を要求
 
 const fsBtn = $('fs');

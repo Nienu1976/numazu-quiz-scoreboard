@@ -1,0 +1,154 @@
+// スラッシュ中継（操作画面側）。得点表示PCの「いまの問題番号」を中継へ送り、担当端末のスラッシュを受け取って表示画面へ転送する。
+// 最優先の約束: 中継の失敗・遅延・例外は得点操作に一切影響しない。
+//  - すべての通信は短いタイムアウト付きで非同期。呼び出し側（操作画面）は結果を待たない
+//  - 例外は握りつぶし、状態表示（status）にだけ反映する
+//  - 既定はオフ。オンにしない限り通信しない
+import type { ChannelMessage, SlashCue, SlashTarget } from '../shared/protocol';
+import { relayCall, normalizeRelayUrl, type RelayConfig } from '../shared/slashClient';
+import { sameTarget } from '../shared/slashTarget';
+
+export interface RelayPrefs { on: boolean; url: string; key: string }
+export type RelayKind = 'off' | 'unset' | 'connecting' | 'ok' | 'error';
+export interface RelayStatus { kind: RelayKind; message: string; lastOkAt: number | null; lastSlash: { qno: number; text: string; pos: number; at: number } | null }
+
+const PREF_KEY = 'numazu-quiz-slash-relay-v1';
+export const POLL_MS = 2000;
+export const HEARTBEAT_MS = 10_000;
+/** 表示画面が再読み込みされた時に、直近のスラッシュを再送してよい期間 */
+export const RESEND_WINDOW_MS = 30_000;
+
+interface Deps {
+  post: (m: ChannelMessage) => void;
+  fetch?: typeof fetch;
+  now?: () => number;
+  storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
+  timeoutMs?: number;
+}
+
+export class SlashRelay {
+  prefs: RelayPrefs = { on: false, url: '', key: '' };
+  status: RelayStatus = { kind: 'off', message: '', lastOkAt: null, lastSlash: null };
+  onStatus: () => void = () => undefined;
+
+  private target: SlashTarget | null = null;
+  private sentTarget: SlashTarget | null = null;
+  private sentAt = 0;
+  private lastId: number | null = null;
+  private lastCue: { cue: SlashCue; at: number } | null = null;
+  private pushing = false;
+  private polling = false;
+  private timers: ReturnType<typeof setInterval>[] = [];
+  private storage: Deps['storage'];
+
+  constructor(private deps: Deps) {
+    this.storage = deps.storage === undefined ? safeLocal() : deps.storage;
+    try { const s = this.storage?.getItem(PREF_KEY); if (s) this.prefs = { ...this.prefs, ...JSON.parse(s) }; } catch { /* 既定のまま */ }
+    this.refreshKind();
+  }
+  private now() { return this.deps.now ? this.deps.now() : Date.now(); }
+  private get cfg(): RelayConfig { return { url: this.prefs.url, key: this.prefs.key }; }
+  get configured() { return !!normalizeRelayUrl(this.prefs.url) && !!this.prefs.key.trim(); }
+
+  setPrefs(p: Partial<RelayPrefs>) {
+    this.prefs = { ...this.prefs, ...p };
+    try { this.storage?.setItem(PREF_KEY, JSON.stringify(this.prefs)); } catch { /* 保存できなくても動く */ }
+    this.lastId = null; this.sentTarget = null; // 設定が変わったら最初から
+    const live = this.prefs.on && this.configured;
+    if (live && (this.status.kind === 'error' || this.status.kind === 'ok')) this.setStatus({ kind: 'connecting', message: '接続中…' });
+    this.refreshKind();
+    if (live) { this.start(); this.safe(() => void this.pushIfNeeded(true)); } else this.stop();
+  }
+
+  private refreshKind() {
+    if (!this.prefs.on) this.setStatus({ kind: 'off', message: '' });
+    else if (!this.configured) this.setStatus({ kind: 'unset', message: this.prefs.url ? '合言葉を入力してください' : '中継URLと合言葉を入力してください' });
+    else if (this.status.kind === 'off' || this.status.kind === 'unset') this.setStatus({ kind: 'connecting', message: '接続中…' });
+  }
+  private setStatus(s: Partial<RelayStatus>) {
+    this.status = { ...this.status, ...s };
+    try { this.onStatus(); } catch { /* 表示更新の失敗も握りつぶす */ }
+  }
+  private safe(fn: () => void) { try { fn(); } catch { /* 得点操作を止めない */ } }
+
+  // ---- 得点表示 → 中継 ----
+  /** 表示画面へ状態を送るたびに呼ぶ（同期処理は軽い比較だけ。通信は非同期で、待たない） */
+  setTarget(t: SlashTarget) {
+    this.target = t;
+    if (!this.prefs.on || !this.configured) return;
+    this.safe(() => void this.pushIfNeeded(false));
+  }
+
+  async pushIfNeeded(force: boolean): Promise<void> {
+    if (!this.prefs.on || !this.configured || !this.target || this.pushing) return;
+    const stale = this.now() - this.sentAt >= HEARTBEAT_MS;
+    if (!force && sameTarget(this.target, this.sentTarget) && !stale) return;
+    this.pushing = true;
+    const t = this.target;
+    try {
+      const r = await relayCall(this.cfg, 'POST', 'state', { body: t }, { fetch: this.deps.fetch, timeoutMs: this.deps.timeoutMs });
+      if (r.ok) { this.sentTarget = t; this.sentAt = this.now(); this.markOk(); }
+      else this.markError(r.error, r.status);
+    } catch (e) { this.markError(undefined, 0, e); }
+    finally {
+      this.pushing = false;
+      // 送信中に問題が進んでいたら、すぐ最新を送り直す（429 の時は次の周期に任せる）
+      if (this.target && !sameTarget(this.target, this.sentTarget) && this.status.kind === 'ok') this.safe(() => void this.pushIfNeeded(false));
+    }
+  }
+
+  // ---- 中継 → 操作画面 → 表示画面 ----
+  async pollOnce(): Promise<void> {
+    if (!this.prefs.on || !this.configured || this.polling) return;
+    this.polling = true;
+    try {
+      const q = this.lastId === null ? '' : `?after=${this.lastId}`;
+      const r = await relayCall<{ lastId: number; events: { id: number; cid: string; qno: number; text: string; pos: number }[] }>(this.cfg, 'GET', 'events', { query: q }, { fetch: this.deps.fetch, timeoutMs: this.deps.timeoutMs });
+      if (!r.ok || !r.data) { this.markError(r.error, r.status); return; }
+      this.markOk();
+      const evs = Array.isArray(r.data.events) ? r.data.events : [];
+      for (const e of evs) {
+        if (typeof e?.cid !== 'string' || typeof e.text !== 'string' || !Number.isInteger(e.qno) || !Number.isInteger(e.pos)) continue; // 想定外の中身は転送しない
+        const cue: SlashCue = { id: e.cid, qno: e.qno, text: e.text, pos: e.pos };
+        this.lastCue = { cue, at: this.now() };
+        this.setStatus({ lastSlash: { qno: e.qno, text: e.text, pos: e.pos, at: this.now() } });
+        this.safe(() => this.deps.post({ type: 'slash', cue }));
+      }
+      this.lastId = Math.max(this.lastId ?? 0, Number.isInteger(r.data.lastId) ? r.data.lastId : 0, ...evs.map((e) => (Number.isInteger(e?.id) ? e.id : 0)));
+    } catch (e) { this.markError(undefined, 0, e); }
+    finally { this.polling = false; }
+  }
+
+  /** 表示画面が（再）読み込みされて hello が来た時: 直近のスラッシュが新しければ再送する（表示側は同じIDを二重に出さない） */
+  resendLast() {
+    const l = this.lastCue;
+    if (!this.prefs.on || !l || this.now() - l.at > RESEND_WINDOW_MS) return;
+    this.safe(() => this.deps.post({ type: 'slash', cue: l.cue }));
+  }
+
+  // ---- 状態 ----
+  private markOk() { if (this.status.kind !== 'ok') this.setStatus({ kind: 'ok', message: '', lastOkAt: this.now() }); else this.status.lastOkAt = this.now(); }
+  private markError(msg?: string, status = 0, _e?: unknown) {
+    const message = msg ?? 'つながりません';
+    if (this.status.kind !== 'error' || this.status.message !== message) this.setStatus({ kind: 'error', message });
+    void status;
+  }
+
+  start() {
+    this.stop();
+    if (!this.prefs.on || !this.configured) return;
+    this.timers = [
+      setInterval(() => this.safe(() => void this.pollOnce()), POLL_MS),
+      setInterval(() => this.safe(() => void this.pushIfNeeded(false)), 3000), // 心拍（10秒ごとに送り直す）
+    ];
+    this.safe(() => void this.pollOnce());
+  }
+  stop() { this.timers.forEach(clearInterval); this.timers = []; }
+
+  /** 操作画面ヘッダのボタンに出す短い文言 */
+  label(): string {
+    const k = this.status.kind;
+    return k === 'off' ? 'スラッシュ中継: オフ' : k === 'unset' ? 'スラッシュ中継: 未設定' : k === 'ok' ? 'スラッシュ中継: 接続中' : k === 'connecting' ? 'スラッシュ中継: 接続中…' : 'スラッシュ中継: 切断';
+  }
+}
+
+function safeLocal(): Storage | null { try { return localStorage; } catch { return null; } }
