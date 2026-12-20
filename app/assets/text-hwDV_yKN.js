@@ -1,0 +1,1 @@
+const t="／",c=s=>Array.from(s),r=s=>c(s).length,i=(s,n)=>Math.max(0,Math.min(r(s),Math.floor(n)));function l(s,n){const o=c(s),a=i(s,n);return o.slice(0,a).join("")+t+o.slice(a).join("")}export{i as a,c,l as i,r as l};
