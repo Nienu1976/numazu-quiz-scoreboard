@@ -60,6 +60,7 @@
 - [x] PWA化（オフライン起動）— manifest＋Service Worker（ビルド時に全アセットを事前キャッシュ、更新検知バナー）。localhostでオフライン再読込を確認。GitHub Pages実機は未確認 — display-dev
 - [x] エントリーサイト（LP・エントリー・公開リスト・管理）Cloudflare Pages + D1 — entry-dev（site/、Vitest 24件、手順書 cloudflare_setup.md。デプロイはユーザー作業。未決: 会場/参加費/受付期間/規約/問い合わせ/個人情報文面）
 - [x] Googleフォーム案（設問・変換 src/shared/gformImport.ts・比較表 entry_options.md） — entry-dev（操作画面への組込は control-dev）
+- [x] スラッシュ（問題文の読まれたところまでを別端末で記録→得点表示の下帯に投影。担当端末 slash.html、中継 site/functions/api/slash＋D1、操作画面の中継設定、表示画面の帯。使い方 slash_guide.md、中継設定 cloudflare_setup.md §5.6）— 実装グループ（2026-12-20。実機・会場回線での確認は未）
 - [-] GAS — 廃止（Cloudflare D1 に変更。2026-11-28）
 
 ## 3. 検証

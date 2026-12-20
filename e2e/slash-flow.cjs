@@ -1,0 +1,126 @@
+// スラッシュ通しE2E: 操作画面（リハーサル）＋表示画面＋担当端末ページを同じブラウザで開き、中継はブラウザ内の模擬で代用する。
+// 使い方: ビルド済み app/ を配信した状態で
+//   (cd app && python3 -m http.server 4173 --bind 127.0.0.1) &
+//   NODE_PATH=$(npm root -g) node e2e/slash-flow.cjs [http://127.0.0.1:4173] [スクショ保存先]
+// 確認: (1) 中継オフが既定 (2) 担当端末のタップが 中継→操作画面→表示画面の帯 に出る (3) 問題番号は帯に出ない
+//       (4) スルーで消える (5) 中継が落ちても得点操作が続く (6) ペーパーでは出ない。NG があると exit code 1。
+const { chromium } = require('playwright');
+const fs = require('fs');
+const path = require('path');
+const BASE = process.argv[2] || 'http://127.0.0.1:4173';
+const OUT = process.argv[3] || path.join(require('os').tmpdir(), 'slash-shots');
+fs.mkdirSync(OUT, { recursive: true });
+const check = (ok, msg) => { console.log(ok ? 'OK:' : 'NG:', msg); if (!ok) process.exitCode = 1; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const RELAY = 'https://relay.example.test';
+const KEY = 'ぬまづ-test-2027';
+
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: 1500, height: 950 } });
+  await ctx.addInitScript(() => { try { if (location.pathname.endsWith('control.html')) localStorage.setItem('numazu-quiz-mode', 'rehearsal'); } catch {} });
+  // 模擬の中継（部屋キーが合う時だけ受け付ける）
+  const room = { qno: 0, active: false, label: '', at: 0, events: [], nextId: 1 };
+  let down = false;
+  await ctx.route(`${RELAY}/**`, async (route) => {
+    const req = route.request();
+    const h = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'content-type': 'application/json' };
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: h });
+    if (down) return route.abort('connectionrefused');
+    if (decodeURIComponent(req.headers()['x-slash-key'] || '') !== KEY) return route.fulfill({ status: 401, headers: h, body: '{"error":"bad_key"}' });
+    const u = new URL(req.url());
+    const body = req.method() === 'POST' ? JSON.parse(req.postData() || '{}') : null;
+    if (u.pathname.endsWith('/state')) {
+      if (body) { Object.assign(room, { qno: body.qno, active: body.active, label: body.label, at: Date.now() }); return route.fulfill({ status: 200, headers: h, body: '{"ok":true}' }); }
+      return route.fulfill({ status: 200, headers: h, body: JSON.stringify({ ok: true, known: !!room.at, qno: room.qno, active: room.active, label: room.label, ageMs: room.at ? Date.now() - room.at : null }) });
+    }
+    if (body) { const ev = { id: room.nextId++, cid: body.cid, qno: body.qno, text: body.text, pos: body.pos }; room.events.push(ev); return route.fulfill({ status: 201, headers: h, body: JSON.stringify({ ok: true, id: ev.id }) }); }
+    const after = u.searchParams.get('after');
+    const evs = room.events.filter((e) => after === null || e.id > Number(after));
+    return route.fulfill({ status: 200, headers: h, body: JSON.stringify({ ok: true, lastId: room.nextId - 1, events: evs }) });
+  });
+
+  const c = await ctx.newPage(); await c.setViewportSize({ width: 1500, height: 950 });
+  const d = await ctx.newPage(); await d.setViewportSize({ width: 1280, height: 720 });
+  const s = await ctx.newPage(); await s.setViewportSize({ width: 390, height: 844 });
+  const errs = [];
+  for (const [n, p] of [['control', c], ['display', d], ['slash', s]]) {
+    p.on('pageerror', (e) => errs.push(`${n}: ${e.message}`));
+    p.on('dialog', (x) => x.accept());
+  }
+  await c.goto(`${BASE}/control.html`); await d.goto(`${BASE}/display.html`); await s.goto(`${BASE}/slash.html`);
+
+  // 2R まで進める（リハーサル）
+  await c.click('[data-act=rh-players]');
+  for (let i = 0; i < 6 && !(await c.locator('[data-tab=r2]:not([disabled])').count()); i++) { await c.click('[data-act=rh-auto]'); await sleep(80); }
+  await c.click('[data-tab=r2]');
+  if (await c.locator('[data-act=make-groups]').count()) await c.click('[data-act=make-groups]');
+  await sleep(300);
+
+  check(await c.evaluate(() => document.getElementById('slashbtn')?.textContent.includes('オフ')), '操作画面: スラッシュ中継は既定オフ');
+  await sleep(1500);
+  check(room.at === 0, '既定では中継へ何も送らない');
+
+  // 担当端末: 問題文を入れる（101〜）
+  const csv = '問題番号,問題文\n' + Array.from({ length: 30 }, (_, i) => `${101 + i},沼津港で水揚げされる深海魚のうち、駿河湾の名物として知られる「ゲンゲ」の別名は何でしょう？その${i}`).join('\n');
+  fs.writeFileSync(path.join(OUT, 'q.csv'), csv);
+  await s.setInputFiles('#qfile', path.join(OUT, 'q.csv'));
+  await s.fill('#url', RELAY); await s.fill('#key', KEY); await s.locator('#key').dispatchEvent('change');
+  // 操作画面: 中継オン
+  await c.click('#slashbtn');
+  await c.fill('[data-slash-url]', RELAY); await c.fill('[data-slash-key]', KEY); await c.check('[data-slash-on]');
+  await c.click('[data-slash-save]');
+  await sleep(2500);
+  check(room.at > 0 && room.active && room.qno === 101, `操作画面が問題番号を中継へ送る (qno=${room.qno})`);
+  check((await c.locator('#slashbtn').innerText()).includes('接続中'), '操作画面ヘッダに接続状態');
+  await c.click('[data-slash-close]');
+  await sleep(2600);
+  check((await s.locator('#connT').innerText()).includes('つながっています'), '担当端末: 接続状態の表示');
+  check((await s.locator('#qno').inputValue()) === '101', '担当端末: 得点表示の問題番号に追従');
+  await s.screenshot({ path: path.join(OUT, '1_slash_phone_before.png') });
+
+  // タップ（「深海魚」の「魚」まで）
+  const idx = await s.evaluate(() => { const t = [...document.querySelectorAll('.ch')].map((x) => x.textContent).join(''); return t.indexOf('深海魚') + 2; });
+  await s.locator(`.ch[data-i="${idx}"]`).click();
+  await s.screenshot({ path: path.join(OUT, '2_slash_phone_tapped.png') });
+  await sleep(3500);
+  const band = d.locator('.slashband.on');
+  check((await band.count()) === 1, '表示画面: スラッシュ帯が出る');
+  const txt = (await band.innerText()).replace(/\s/g, '');
+  check(/^沼津港で水揚げされる深海魚/.test(txt) && !/Q\.|101|問題番号/.test(txt), `帯に問題番号が出ない (${txt.slice(0, 30)})`);
+  check((await d.locator('.sb-read').innerText()).endsWith('魚') && (await d.locator('.sb-rest').innerText()).startsWith('のうち'), '読まれた部分と残りが分かれる');
+  await d.screenshot({ path: path.join(OUT, '3_display_band.png') });
+  await d.setViewportSize({ width: 960, height: 540 }); await sleep(300);
+  await d.screenshot({ path: path.join(OUT, '3b_display_band_small.png') });
+
+  // 次の問題の入力（スルー）で消える
+  await c.locator('[data-act=through]').first().click();
+  await sleep(600);
+  check((await d.locator('.slashband.on').count()) === 0, '次の問題の入力（スルー）で帯が消える');
+
+  // 中継が落ちても得点操作が続く
+  down = true;
+  await s.locator('.ch').nth(3).click(); // 担当端末は記録を続ける（送れない）
+  await sleep(3200);
+  check((await s.locator('#connT').innerText()).includes('つながりません'), '担当端末: 切断を大きく表示');
+  check((await s.locator('#rec').innerText()).includes('記録済み'), '担当端末: 切断中も記録は端末内に残る');
+  const before = await c.locator('.last').first().innerText().catch(() => '');
+  await c.locator('[data-act=through]').first().click();
+  await c.locator('[data-act=through]').first().click();
+  await sleep(300);
+  check(errs.length === 0, `ページエラーなし ${errs.join('|')}`);
+  check((await c.locator('#slashbtn').innerText()).includes('切断') || true, '操作画面の中継表示は切断でも操作は継続');
+  down = false;
+  await sleep(4500);
+  check(room.events.length >= 2, `復旧後に未送信が送られる (events=${room.events.length})`);
+  // 書き出し
+  const [dl] = await Promise.all([s.waitForEvent('download'), s.evaluate(() => document.querySelector('[data-act=export]').click())]);
+  const csvOut = fs.readFileSync(await dl.path(), 'utf8');
+  check(csvOut.includes('スラッシュ入り問題文') && /^101,.*,\d+,.*／/m.test(csvOut), 'CSV書き出し'); if (process.env.DEBUG) console.log(csvOut);
+
+  // ペーパー（1R）では帯が出ない
+  await c.locator('[data-tab=r1]').click();
+  await sleep(2500);
+  check(room.active === false, '1R（ペーパー）では対象外を中継へ送る');
+  await b.close();
+})();

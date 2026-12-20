@@ -92,6 +92,23 @@
 - GAS のコードを書き換えたら **デプロイ → デプロイを管理 → 編集 → 新バージョン** で更新（URL は変わりません）。
 - 大会後の個人情報削除では、**スプレッドシートも削除**（またはシート内容を消去）すること。全件削除を実行すると空の状態が同期されシートも空になりますが、シートの版の履歴（ファイル → 版の履歴）には残るため、不要ならファイルごと削除してください。
 
+## 5.6 スラッシュ中継（問題文の「読まれたところまで」を別端末から得点表示へ）
+エントリーとは別機能ですが、同じ Pages / D1 を使います。使い方は `slash_guide.md`。**使わないなら何も設定しなくて構いません**（合言葉が未設定の間、中継APIは 503 を返して誰も使えません）。
+
+1. **マイグレーションの適用**: D1 の **Console** タブで、`site/migrations/0003_slash.sql` の中身を全部貼り付けて実行（表 `slash_room` と `slash_event` ができます）。
+   - CLI を使う場合: `cd site && npm run db:migrate:remote`（未適用分がまとめて適用されます）
+2. **合言葉を決める**: 12文字以上で推測されにくいもの（例: 当日用のランダムな単語3つ）。これは担当端末と操作画面に入力する値です。
+3. **合言葉の登録用コード（SHA-256）を作る**: 担当端末ページ（`slash.html`）の設定で合言葉を入力し「合言葉の登録用コードを表示（運営向け）」を押すと、64文字の16進コードが出ます。
+   - Mac/Linux のターミナル: `printf %s '合言葉' | shasum -a 256` / Windows PowerShell: `(Get-FileHash -InputStream ([IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes('合言葉'))) -Algorithm SHA256).Hash.ToLower()`
+4. Pages プロジェクト **Settings → Variables and Secrets** に追加（Production。種類は **Secret（暗号化）**）:
+   - `SLASH_KEY_HASHES` = 3 のコード（複数の部屋を許す場合はカンマ区切り）
+   - （任意）`SLASH_ALLOWED_ORIGINS` = 許可するアプリのオリジン。カンマ区切り。**既定は `https://nienu1976.github.io,localhost`**（`localhost` は開発用の localhost/127.0.0.1 の意味）。アプリを別のドメインに置く場合だけ設定します（設定すると既定は置き換わります）。
+5. **再デプロイ**（Deployments → 最新の「Retry deployment」）で反映。
+6. 確認: 担当端末ページに中継URL（例 `https://numazu-quiz.pages.dev`）と合言葉を入れて、接続状態が緑（または黄）になる。合言葉を間違えると「合言葉が違います」と出る。
+- 合言葉は秘密です。リポジトリやチャットに貼らない。大会後は `SLASH_KEY_HASHES` を削除すれば中継は止まります。
+- 保存されるのは問題番号・スラッシュを記録した問題文・位置・時刻のみ（個人情報なし）。大会後に D1 Console で `DELETE FROM slash_event; DELETE FROM slash_room;` で消せます。
+- `/api/slash/*` は Access の保護対象ではありません（スマホから合言葉だけで使うため）。`/api/admin` のみ Access で守られています。
+
 ## 6. 受付開始前の動作確認チェックリスト
 - [ ] テスト用に1件エントリー → 受付番号が出る → `/entries.html` に表示名・所属だけ出る
 - [ ] `/admin/` で本名・ふりがな・連絡先が見える。修正・取消ができる
