@@ -1,5 +1,5 @@
 // プロジェクターの下部に出す「スラッシュ付き問題文」の帯。問題番号は出さない。
-// 出す: そのスラッシュが届いた時 / 消す: 次の問題の入力（○×スルー等で問題番号が進む）・対象外の画面・30秒経過。
+// 出す: そのスラッシュが届いた時（遅れて届いた前の問題の分も出す） / 消す: 次の問題の入力（○×スルー等で問題番号が進む）・対象外の画面・30秒経過。
 import type { SlashCue } from '../shared/protocol';
 import { charsOf } from '../slash/text';
 
@@ -11,19 +11,23 @@ export class SlashBandState {
   private cue: SlashCue | null = null;
   private shownAt = 0;
   private qno: number | null = null; // null=まだ状態を受け取っていない
+  private shownQno: number | null = null; // 表示を始めた時点の「いまの問題番号」
 
   /** 状態を受け取るたびに呼ぶ。問題番号が変わった（＝次の問題の入力があった）・対象外になったら消す。変化があれば true */
   onQuestion(qno: number): boolean {
     this.qno = qno;
-    if (this.cue && this.cue.qno !== qno) { this.cue = null; return true; }
+    if (this.cue && this.shownQno === null && qno !== 0) { this.shownQno = qno; return false; } // 状態を受け取る前に出したもの: ここから数える
+    if (this.cue && (qno === 0 || (this.shownQno !== null && this.shownQno !== qno))) { this.cue = null; return true; }
     return false;
   }
-  /** スラッシュが届いた。いまの問題のものだけ表示する（遅れて届いた前の問題のものは捨てる）。表示したら true */
+  /** スラッシュが届いた。遅れて届いた前の問題のものも表示する（2026-12-21 ユーザー決定）。
+   *  表示後は、次に問題番号が進んだ時（＝次の問題の入力）か30秒で消える。対象外の画面（qno=0）では出さない。表示したら true */
   onCue(cue: SlashCue, now: number): boolean {
     if (!(cue.qno >= 1)) return false;
-    if (this.qno !== null && cue.qno !== this.qno) return false;
+    if (this.qno === 0) return false;
+    if (this.qno !== null && cue.qno > this.qno) return false;
     if (!cue.text || !Number.isInteger(cue.pos) || cue.pos < 0) return false;
-    this.cue = cue; this.shownAt = now;
+    this.cue = cue; this.shownAt = now; this.shownQno = this.qno;
     return true;
   }
   /** いま出すべきスラッシュ（時間切れなら null） */

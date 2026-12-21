@@ -26,10 +26,16 @@ describe('スラッシュ帯の出し入れ', () => {
     expect(s.current(SLASH_MAX_MS - 1)).not.toBeNull();
     expect(s.current(SLASH_MAX_MS)).toBeNull();
   });
-  it('遅れて届いた前の問題のスラッシュは出さない／対象外（番号0）の間も出さない', () => {
+  it('遅れて届いた前の問題のスラッシュも出し、次に問題番号が進んだら消える／対象外（番号0）の間は出さない', () => {
     const s = new SlashBandState();
     s.onQuestion(106);
-    expect(s.onCue(cue('a', 105), 0)).toBe(false);
+    expect(s.onCue(cue('a', 105), 0)).toBe(true);
+    expect(s.current(1)?.qno).toBe(105);
+    s.onQuestion(106);
+    expect(s.current(2)?.qno).toBe(105);
+    s.onQuestion(107);
+    expect(s.current(3)).toBeNull();
+    expect(s.onCue(cue('f', 108), 0)).toBe(false);
     s.onQuestion(0);
     expect(s.onCue(cue('b', 106), 0)).toBe(false);
     expect(s.current(0)).toBeNull();
@@ -46,11 +52,13 @@ describe('スラッシュ帯の出し入れ', () => {
     expect(s.current(40_000)?.pos).toBe(4);
     expect(s.current(50_000)).toBeNull();
   });
-  it('表示画面を開いた直後（状態を受け取る前）に届いたものは受け付け、状態が来て違う問題なら消す', () => {
+  it('表示画面を開いた直後（状態を受け取る前）に届いたものは受け付け、その後に問題番号が進んだら消す', () => {
     const s = new SlashBandState();
     expect(s.onCue(cue('a', 105), 0)).toBe(true);
-    s.onQuestion(110);
-    expect(s.current(1)).toBeNull();
+    s.onQuestion(106);
+    expect(s.current(1)?.qno).toBe(105);
+    s.onQuestion(107);
+    expect(s.current(2)).toBeNull();
   });
   it('壊れた内容は出さない', () => {
     const s = new SlashBandState();
