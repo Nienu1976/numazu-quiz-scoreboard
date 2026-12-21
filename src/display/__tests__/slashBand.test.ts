@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { SlashBandState, SLASH_MAX_MS, slashFontCqw } from '../slashBand';
+import slashBandSrc from '../slashBand.ts?raw';
+import mainSrc from '../main.ts?raw';
+import roundsSrc from '../rounds.ts?raw';
+import { SlashBandState, SLASH_MAX_MS, SLASH_IRIS_SHAPE, irisClip, slashFontCqw } from '../slashBand';
 import { SlashGate } from '../gate';
 import { slashTargetOf } from '../../shared/slashTarget';
 import { buildPayload } from '../../control/payload';
@@ -20,7 +23,8 @@ describe('スラッシュ帯の出し入れ', () => {
     expect(s.onQuestion(106)).toBe(true);  // ○/スルーで次の問題へ
     expect(s.current(3000)).toBeNull();
   });
-  it('30秒で自動的に消える', () => {
+  it('7秒で自動的に消える（アイリスアウト）', () => {
+    expect(SLASH_MAX_MS).toBe(7000);
     const s = new SlashBandState();
     s.onQuestion(105); s.onCue(cue('a'), 0);
     expect(s.current(SLASH_MAX_MS - 1)).not.toBeNull();
@@ -48,9 +52,9 @@ describe('スラッシュ帯の出し入れ', () => {
   });
   it('同じ問題でやり直し（新しいスラッシュ）が届いたら置き換わり、時間もそこから数え直す', () => {
     const s = new SlashBandState();
-    s.onQuestion(105); s.onCue(cue('a', 105, 1), 0); s.onCue(cue('b', 105, 4), 20_000);
-    expect(s.current(40_000)?.pos).toBe(4);
-    expect(s.current(50_000)).toBeNull();
+    s.onQuestion(105); s.onCue(cue('a', 105, 1), 0); s.onCue(cue('b', 105, 4), 5_000);
+    expect(s.current(11_000)?.pos).toBe(4);
+    expect(s.current(12_000)).toBeNull();
   });
   it('表示画面を開いた直後（状態を受け取る前）に届いたものは受け付け、その後に問題番号が進んだら消す', () => {
     const s = new SlashBandState();
@@ -78,7 +82,7 @@ describe('SlashGate（二重再生しない）', () => {
 describe('文字の大きさ', () => {
   it('長いほど小さく、下限あり', () => {
     expect(slashFontCqw(20)).toBeGreaterThan(slashFontCqw(100));
-    expect(slashFontCqw(500)).toBeGreaterThanOrEqual(1.7);
+    expect(slashFontCqw(500)).toBeGreaterThanOrEqual(1.9);
   });
 });
 
@@ -105,5 +109,22 @@ describe('実際の操作との結合（問題番号は操作で進む）', () =
     const band = new SlashBandState();
     band.onQuestion(slashTargetOf(buildPayload(d)).qno);
     expect(band.onCue(cue('a', 101), 0)).toBe(false);
+  });
+});
+
+describe('表示画面の構造（帯は上部に重ねるだけ・問題番号は出さない）', () => {
+  const srcs: Record<string, string> = { 'slashBand.ts': slashBandSrc, 'main.ts': mainSrc, 'rounds.ts': roundsSrc };
+  const read = (f: string) => srcs[f]!;
+  it('札・3D画面・SFタイマーを縮小・移動する処理が無い', () => {
+    for (const f of ['slashBand.ts', 'main.ts']) { expect(read(f)).not.toMatch(/--sbs|sb-on/); }
+  });
+  it('ヘッダーに問題番号（Q.）を出さない', () => {
+    expect(read('rounds.ts')).not.toMatch(/class="qn"/);
+    expect(read('main.ts')).not.toMatch(/id="qno"|qnoN/);
+  });
+  it('アイリスの形は定数1か所で切り替わる（既定は四角）', () => {
+    expect(SLASH_IRIS_SHAPE).toBe('rect');
+    expect(irisClip('rect', false)).toMatch(/^inset\(/);
+    expect(irisClip('circle', true)).toMatch(/^circle\(/);
   });
 });

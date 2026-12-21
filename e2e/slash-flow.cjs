@@ -2,8 +2,8 @@
 // 使い方: ビルド済み app/ を配信した状態で
 //   (cd app && python3 -m http.server 4173 --bind 127.0.0.1) &
 //   NODE_PATH=$(npm root -g) node e2e/slash-flow.cjs [http://127.0.0.1:4173] [スクショ保存先]
-// 確認: (1) 中継オフが既定 (2) 担当端末のタップが 中継→操作画面→表示画面の帯 に出る (3) 問題番号は帯に出ない
-//       (4) スルーで消える (5) 中継が落ちても得点操作が続く (6) ペーパーでは出ない。NG があると exit code 1。
+// 確認: (1) 中継オフが既定 (2) 担当端末のタップが 中継→操作画面→表示画面の帯 に出る (3) 問題番号は帯・ヘッダーに出ない／帯は画面上部で札・3D画面を縮めない
+//       (4) 7秒でアイリスアウトして消える・スルーでも消える (5) 中継が落ちても得点操作が続く (6) ペーパーでは出ない。NG があると exit code 1。
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -83,20 +83,49 @@ const KEY = 'ぬまづ-test-2027';
   const idx = await s.evaluate(() => { const t = [...document.querySelectorAll('.ch')].map((x) => x.textContent).join(''); return t.indexOf('深海魚') + 2; });
   await s.locator(`.ch[data-i="${idx}"]`).click();
   await s.screenshot({ path: path.join(OUT, '2_slash_phone_tapped.png') });
-  await sleep(3500);
-  const band = d.locator('.slashband.on');
-  check((await band.count()) === 1, '表示画面: スラッシュ帯が出る');
+  // 帯が出始める瞬間（アイリスイン途中）を捉えて撮る
+  const t0 = Date.now();
+  let tVis = 0;
+  while (Date.now() - t0 < 8000) { if (await d.locator('.slashband.vis').count()) { tVis = Date.now(); break; } await sleep(30); }
+  check(tVis > 0, '表示画面: 帯が出始める');
+  await d.screenshot({ path: path.join(OUT, '4_display_band_iris_mid.png') });
+  await sleep(900);
+  const band = d.locator('.slashband.open');
+  check((await band.count()) === 1, '表示画面: スラッシュ帯が全開になる');
   const txt = (await band.innerText()).replace(/\s/g, '');
   check(/^沼津港で水揚げされる深海魚/.test(txt) && !/Q\.|101|問題番号/.test(txt), `帯に問題番号が出ない (${txt.slice(0, 30)})`);
   check((await d.locator('.sb-read').innerText()).endsWith('魚') && (await d.locator('.sb-rest').innerText()).startsWith('のうち'), '読まれた部分と残りが分かれる');
+  const geo = await d.evaluate(() => {
+    const st = document.getElementById('stage').getBoundingClientRect(), b = document.querySelector('.slashband').getBoundingClientRect(), hd = document.getElementById('hd').getBoundingClientRect();
+    const cv = getComputedStyle(document.getElementById('glCanvas')).transform;
+    return { bTop: b.top - st.top, bBottom: b.bottom - st.top, hdBottom: hd.bottom - st.top, stH: st.height, cv, sbOn: document.getElementById('stage').classList.contains('sb-on'), hdText: document.getElementById('hd').innerText, clip: getComputedStyle(document.querySelector('.slashband')).clipPath };
+  });
+  check(Math.abs(geo.bTop) < 1 && geo.bBottom >= geo.hdBottom, `帯は画面上部でヘッダー全体を覆う (top=${geo.bTop.toFixed(1)} bottom=${geo.bBottom.toFixed(1)} ヘッダー下端=${geo.hdBottom.toFixed(1)})`);
+  check(geo.bBottom < geo.stH * 0.3, `帯は画面の上3割以内 (${geo.bBottom.toFixed(1)}/${geo.stH.toFixed(1)})`);
+  check(!geo.sbOn && (geo.cv === 'none' || geo.cv === 'matrix(1, 0, 0, 1, 0, 0)'), `札・3D画面を縮小・移動しない (transform=${geo.cv})`);
+  check(!/Q\./.test(geo.hdText), '表示画面のヘッダーに問題番号（Q.）が出ない');
   await d.screenshot({ path: path.join(OUT, '3_display_band.png') });
   await d.setViewportSize({ width: 960, height: 540 }); await sleep(300);
   await d.screenshot({ path: path.join(OUT, '3b_display_band_small.png') });
+  await d.setViewportSize({ width: 1500, height: 950 });
 
-  // 次の問題の入力（スルー）で消える
+  // 出てから7秒でアイリスアウトして消える（出始めから7.5秒以内に閉じ始め、閉じ終わる）
+  while (Date.now() - tVis < 7250 && (await d.locator('.slashband.open').count())) await sleep(50);
+  const tClose = Date.now() - tVis;
+  check(tClose >= 6500 && tClose <= 7500, `7秒で閉じ始める (${tClose}ms)`);
+  await sleep(150);
+  await d.screenshot({ path: path.join(OUT, '5_display_band_iris_out.png') });
+  await sleep(700);
+  check((await d.locator('.slashband.vis').count()) === 0, '7秒後にアイリスアウトして帯が消える');
+
+  // もう一度出して、次の問題の入力（スルー）で消える
+  await s.locator(`.ch[data-i="${idx}"]`).click();
+  for (let i = 0; i < 100 && !(await d.locator('.slashband.open').count()); i++) await sleep(100);
+  check((await d.locator('.slashband.open').count()) === 1, '再度タップで帯が出る');
+  await sleep(700);
   await c.locator('[data-act=through]').first().click();
-  await sleep(600);
-  check((await d.locator('.slashband.on').count()) === 0, '次の問題の入力（スルー）で帯が消える');
+  await sleep(1200);
+  check((await d.locator('.slashband.vis').count()) === 0, '次の問題の入力（スルー）で帯が消える');
 
   // 中継が落ちても得点操作が続く
   down = true;

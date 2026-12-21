@@ -130,10 +130,6 @@
 .rnd .f .tag{margin-top:1em}
 .rnd .restbox{font:400 1.1em "Dela Gothic One",sans-serif;background:var(--shiro);color:var(--ink);padding:.4em .5em;white-space:nowrap}
 .rnd .restbox b{font:900 1.3em "Big Shoulders Stencil Display",sans-serif;margin:0 .1em}
-.rnd .qn{margin-left:auto;align-self:center;background:var(--shiro);color:var(--ink);border:.3cqw solid #000;height:5.8cqw;display:flex;align-items:center;gap:.4cqw;padding:0 1.3cqw}
-.rnd .qn small{font:900 2.2cqw "Big Shoulders Stencil Display",Impact,sans-serif}
-.rnd .qn b{font:900 4.4cqw "Big Shoulders Stencil Display",Impact,sans-serif}
-.rnd .qn + .rules{margin-left:1.2cqw}
 .rnd .band-end{position:absolute;left:0;right:0;top:40%;height:11cqw;background:var(--aka);color:var(--shiro);display:flex;align-items:center;justify-content:center;font:400 4.6cqw "Dela Gothic One",sans-serif;border-block:.6cqw solid var(--shiro);z-index:10}
 .rnd .msg{display:grid;place-items:center;height:100%;font:400 3cqw "Dela Gothic One",sans-serif;color:var(--kinari2)}
 .rnd .adv{display:flex;flex-wrap:wrap;gap:1cqw;align-content:flex-start}

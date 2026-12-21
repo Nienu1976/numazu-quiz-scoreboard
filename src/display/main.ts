@@ -16,7 +16,6 @@ app.innerHTML = `
   <div class="hd" id="hd">
     <div class="no">2R</div>
     <div class="tt"><h1>第2ラウンド　連答つき 5○2×</h1><p id="grp">&nbsp;</p></div>
-    <div class="qno" id="qno" hidden aria-label="問題番号"><small>Q.</small><b id="qnoN"></b></div>
     <div class="rules">
       <div class="rule"><b>5○</b><span>勝ち抜け</span></div>
       <div class="rule"><b>2×</b><span>失格</span></div>
@@ -43,7 +42,7 @@ const RULES: Record<string, { no: string; title: string; rules: [string, string,
   F: { no: 'F', title: '決勝　10○2休', rules: [['10○', '優勝'], ['×', '2問休み']] },
   SD: { no: 'SD', title: 'サドンデス', rules: [['1問', '正解で勝ち抜け'], ['1×', '失格']] },
 };
-function configHud(kind: string, qn: number) {
+function configHud(kind: string, _qn: number) {
   const c = RULES[kind] ?? RULES['2R']!;
   const noEl = hdEl.querySelector<HTMLElement>('.no')!;
   noEl.textContent = c.no;
@@ -53,8 +52,6 @@ function configHud(kind: string, qn: number) {
   rules.querySelectorAll('.rule:not(.left)').forEach((e) => e.remove());
   const left = rules.querySelector('.left')!;
   c.rules.forEach(([b, sp, k]) => { const d = document.createElement('div'); d.className = `rule ${k ?? ''}`; d.innerHTML = `<b>${b}</b><span>${sp}</span>`; rules.insertBefore(d, left); });
-  const q = hdEl.querySelector<HTMLElement>('#qno');
-  if (q) { q.hidden = !(qn > 0); const n = q.querySelector('#qnoN'); if (n) n.textContent = String(qn); }
 }
 const hdEl = $('hd');
 const view = createR2View(stage, $<HTMLCanvasElement>('glCanvas'), $('flash'), { label: $('grp'), left: $('left'), config: configHud });
@@ -146,9 +143,6 @@ function onState(p: DisplayPayload, cues?: DisplayCue[]) {
     introView.el.classList.remove('on');
     roundsView.el.classList.remove('on');
     plain.classList.remove('on');
-    const qn = p.r2.questionNo ?? 0;
-    $('qno').hidden = !(qn > 0);
-    $('qnoN').textContent = String(qn);
     hd.style.display = '';
     view.setActive(true);
     view.apply(p.r2, d.mode === 'play' ? d.cues : undefined);

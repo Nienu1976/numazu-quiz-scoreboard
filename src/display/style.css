@@ -51,12 +51,6 @@ body{background:#000;color:var(--shiro);font:15px/1.4 "BIZ UDPGothic",sans-serif
 }
 .fsbtn:hover{opacity:1}
 :fullscreen .fsbtn{display:none}
-/* Q.番号（参加者投票用） */
-.qno{margin-left:auto;align-self:center;background:var(--shiro);color:var(--ink);border:.3cqw solid #000;height:5.8cqw;display:flex;align-items:center;gap:.4cqw;padding:0 1.3cqw}
-.qno small{font:900 2.2cqw "Big Shoulders Stencil Display",Impact,sans-serif}
-.qno b{font:900 4.4cqw "Big Shoulders Stencil Display",Impact,sans-serif}
-.qno[hidden]{display:none}
-.qno:not([hidden]) + .rules{margin-left:1.2cqw}
 /* 1R結果発表（ターンオーバー） */
 .intro{position:absolute;inset:0;z-index:7;background:var(--ai);display:none;overflow:hidden}
 .intro.on{display:block}
@@ -100,19 +94,14 @@ body{background:#000;color:var(--shiro);font:15px/1.4 "BIZ UDPGothic",sans-serif
 .ititle span{font:400 2.2cqw "Dela Gothic One",sans-serif;color:var(--kinari2)}
 .istrip{display:flex;gap:.6cqw}
 .istrip i{width:7cqw;height:1.4cqw;border:.2cqw solid #000}
-/* スラッシュ帯（画面下部。問題番号は出さない。名前・札は隠さない高さに収める） */
-.slashband{position:absolute;left:0;right:0;bottom:0;z-index:9;background:var(--shiro);color:var(--ink);border-top:.42cqw solid var(--aka);padding:.9cqw 2.4cqw 1cqw;display:none;pointer-events:none}
-.slashband.on{display:block}
-.slashband .sb-in{font:700 2.4cqw "BIZ UDPGothic",sans-serif;line-height:1.35;letter-spacing:.02em;max-height:4.2em;overflow:hidden}
+/* スラッシュ帯（画面上部のヘッダーに重ねる。問題番号は出さない。札・3D画面・タイマーは縮めない）。アイリスの形は slashBand.ts の SLASH_IRIS_SHAPE（clip-path を --sb-closed/--sb-open で渡す） */
+.slashband{position:absolute;left:0;right:0;top:0;min-height:9.8cqw;z-index:9;background:var(--shiro);color:var(--ink);border-bottom:.42cqw solid var(--aka);padding:.8cqw 2.4cqw;display:none;align-items:center;pointer-events:none;box-sizing:border-box;clip-path:var(--sb-closed,inset(50% 50% 50% 50%));transition:clip-path var(--sb-ms,.5s) ease-in-out}
+.slashband.vis{display:flex}
+.slashband.open{clip-path:var(--sb-open,inset(0 0 0 0))}
+.slashband .sb-in{font:700 2.6cqw "BIZ UDPGothic",sans-serif;line-height:1.35;letter-spacing:.02em;max-height:4.1em;overflow:hidden;width:100%}
 .stage .slashband *{line-height:1.35}
 .sb-read{color:var(--ink);font-weight:900}
 .sb-rest{color:#8a806b;font-weight:700}
 .sb-mk{display:inline-block;width:.42em;height:1.15em;margin:0 .14em;background:var(--aka);transform:skewX(-18deg);vertical-align:-.2em}
-@media (prefers-reduced-motion:no-preference){ .slashband.on{animation:sbin .22s ease-out} }
-@keyframes sbin{from{transform:translateY(100%)}to{transform:none}}
-/* スラッシュ帯が出ている間は、札の画面を帯の上に収まるよう縮める（名前・点数を隠さない） */
-#glCanvas,.rnd{transform-origin:50% 0}
-@media (prefers-reduced-motion:no-preference){ #glCanvas,.rnd{transition:transform .25s ease-out} }
-.stage.sb-on #glCanvas,.stage.sb-on .rnd{transform:scale(var(--sbs,1))}
-body.lite .stage #glCanvas,body.lite .stage .rnd{transition:none}
-.stage.sb-on .sfhud{transform:translateX(-50%) scale(var(--sbs,1)) !important;transform-origin:50% -9cqw}
+body.lite .slashband{transition:none}
+@media (prefers-reduced-motion:reduce){ .slashband{transition:none} }

@@ -7,8 +7,8 @@ import type { DisplayCourse, DisplayCue, DisplayExr1, DisplayRound, DisplayRound
 const CLS: Record<PlateKey, string> = { red: 'r', blue: 'b', yellow: 'y', green: 'g' };
 const pad = (n: number) => String(n).padStart(2, '0');
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
-const head = (no: string, title: string, sub: string, rules: [string, string, string?][], qn?: number) =>
-  `<div class="hd"><div class="no">${no}</div><div class="tt"><h1>${title}</h1><p>宏大杯　${esc(sub)}</p></div>${qn && qn > 0 ? `<div class="qn"><small>Q.</small><b>${qn}</b></div>` : ''}
+const head = (no: string, title: string, sub: string, rules: [string, string, string?][], _qn?: number) =>
+  `<div class="hd"><div class="no">${no}</div><div class="tt"><h1>${title}</h1><p>宏大杯　${esc(sub)}</p></div>
   <div class="rules">${rules.map(([b, s, k]) => `<div class="rule ${k || ''}"><b>${b}</b><span>${s}</span></div>`).join('')}</div></div>`;
 const xs = (n: number, on: number) => `<span class="xs">${Array.from({ length: n }, (_, k) => `<i class="${k < on ? 'on' : ''}"></i>`).join('')}</span>`;
 const pips = (n: number, on: number) => `<span class="pips">${Array.from({ length: n }, (_, k) => `<i class="${k < on ? 'on' : ''}"></i>`).join('')}</span>`;
