@@ -95,10 +95,12 @@ describe('1R 同点の決め手の記録', () => {
     expect(r1State(d).tieInputs[b]).toEqual({ half: 31 });
     expect(d.r1Events.filter((e) => e.type === 'setTieInput')).toHaveLength(2);
     d = r1Dispatch(d, { type: 'finalize' });
-    const json = JSON.stringify(buildPayload(d));
+    // 送信時刻 at は数字の並びが偶然「31」を含みうるので除いてから調べる（以前ここが時々失敗していた）
+    const { at: _at, ...rest } = buildPayload(d) as unknown as Record<string, unknown>;
+    const json = JSON.stringify(rest);
     expect(json).not.toContain('tieInput');
     expect(json).not.toContain('"half"');
-    expect(json).not.toContain('31');
+    expect(json).not.toMatch(/(^|[^0-9])31([^0-9]|$)/);
     const u = r1Undo({ ...d, r1Events: d.r1Events.slice(0, -1) });
     expect(u.r1Events.filter((e) => e.type === 'setTieInput')).toHaveLength(1);
   });
