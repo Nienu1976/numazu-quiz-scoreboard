@@ -59,6 +59,7 @@
 - [~] 表示画面: ラウンド別表示・演出 — 2R 3Dを display.html に移植済み（src/display/）。演出は操作画面が作るID付きイベント（protocol.ts DisplayCue / shared/cues.ts）を再生し、表示側は状態から推測しない（gate.tsで二重再生・組切替・undo・初回は即時反映）。1Rは確定後の順位・プレート色の簡易表示。1R結果の組別ターンオーバー発表（src/display/intro.ts、操作は src/control/intro.ts のパネル）と問題番号 Q. 表示を追加。3R以降（コース選択・3R-A/B/C・ExR・SF・F・サドンデス）は src/display/rounds.ts にmock準拠の2D表示を実装済み（ID付きcueでCSS演出）。3R-A/3R-B/ExR2/F/サドンデスは2Rと共通の3D札（r2view.ts applyRound。?flat=1で2Dフォールバック）。SFも3D札＋簡易時計塔＋2D大タイマー（HUD）、Fの休みは札が奥へ後退、3R-Aは×で浅く沈む。Antigravityの造形11点（models_extra/*.js）に差し替え済み。3R-A潮位標・3R-B「正×誤＝得点」ポップ・3R-C魚箱棚と封筒・SF timeUp（時計塔の灯・全札0.3秒停止・上位2枚帯赤）・コース選択の桟橋（2D HUD併用）。優勝演出（F決着①〜⑤自動＋操作画面パネルの「次へ」で⑥準優勝以下・⑦出航）を src/display/champion.ts に実装、3D簡易部品は three3d/models_extra/（差し替え口）— display-dev
 - [x] PWA化（オフライン起動）— manifest＋Service Worker（ビルド時に全アセットを事前キャッシュ、更新検知バナー）。localhostでオフライン再読込を確認。GitHub Pages実機は未確認 — display-dev
 - [x] エントリーサイト（LP・エントリー・公開リスト・管理）Cloudflare Pages + D1 — entry-dev（site/、Vitest 24件、手順書 cloudflare_setup.md。デプロイはユーザー作業。未決: 会場/参加費/受付期間/規約/問い合わせ/個人情報文面）
+- [x] エントリーサイト: ルールを別ページ rules.html に分離し、トップは概要・エントリー・参加者リストのみに（2026-12-23 ユーザー指示）。ルールページは rules_spec.md の確定事項のみ掲載し、【暫定】【要確認】は省略（確定したら追記する） — entry-dev
 - [x] Googleフォーム案（設問・変換 src/shared/gformImport.ts・比較表 entry_options.md） — entry-dev（操作画面への組込は control-dev）
 - [x] スラッシュ（問題文の読まれたところまでを別端末で記録→得点表示の下帯に投影。担当端末 slash.html、中継 site/functions/api/slash＋D1、操作画面の中継設定、表示画面の帯。使い方 slash_guide.md、中継設定 cloudflare_setup.md §5.6）— 実装グループ（2026-12-20。実機・会場回線での確認は未）
 - [-] GAS — 廃止（Cloudflare D1 に変更。2026-11-28）

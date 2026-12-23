@@ -13,7 +13,7 @@ fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(path.join(out, 'assets'), { recursive: true });
 
 const BANNER = '<div style="background:#c8102e;color:#fff;text-align:center;padding:8px 12px;font-weight:700;font-size:14px">デモ版です。入力して送信しても登録されません（人数・名前はダミー）</div>';
-for (const f of ['index.html', 'entry.html', 'entries.html']) {
+for (const f of ['index.html', 'rules.html', 'entry.html', 'entries.html']) {
   let s = fs.readFileSync(path.join(src, f), 'utf8');
   s = s.replace(/(href|src)="\/(assets\/[^"]*|[a-z]+\.html)"/g, '$1="$2"').replace(/href="\/"/g, 'href="index.html"');
   s = s.replace(/<body([^>]*)>/, `<body$1>${BANNER}`);
