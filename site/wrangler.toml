@@ -13,3 +13,6 @@ migrations_dir = "migrations"
 [vars]
 # Turnstile の公開キー（秘密ではない）。秘密鍵 TURNSTILE_SECRET は Cloudflare 側の secret に設定済み
 TURNSTILE_SITE_KEY = "0x4AAAAAAG9Xp_Eu2nI-CSl6"
+# Cloudflare Access（管理ページ保護）。どちらも秘密ではない。許可メールは Zero Trust 側で管理（リポジトリには書かない）
+CF_ACCESS_TEAM_DOMAIN = "koudaihai.cloudflareaccess.com"
+CF_ACCESS_AUD = "1d187ef743bbb802c1c1fa1287cb5d62a482d86aa4f6b1171bed2dcc3020ed6f"
