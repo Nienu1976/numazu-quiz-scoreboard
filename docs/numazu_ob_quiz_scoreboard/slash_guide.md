@@ -39,7 +39,7 @@
 
 ### 1-2. 中継（Cloudflare）の設定
 `cloudflare_setup.md` の「§5.6 スラッシュ中継」を参照（マイグレーション適用・合言葉の登録）。**運営の1人が1回だけ**行います。済んだら次を担当者・操作担当に伝えます。
-- 中継URL（例: `https://numazu-quiz.pages.dev`）
+- 中継URL（例: `https://numazu-quiz-scoreboard.pages.dev`）
 - 合言葉（当日の部屋キー。12文字以上の、推測されにくいものを）
 
 ---

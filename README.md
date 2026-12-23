@@ -20,3 +20,4 @@
 - 表示画面: https://nienu1976.github.io/numazu-quiz-scoreboard/app/display.html
 - `app/` は `npx vite build --outDir app --emptyOutDir` の出力。ソース変更後は再ビルドしてコミットする
 - エントリー専用サイト（デモ版・送信しても登録されない）: https://nienu1976.github.io/numazu-quiz-scoreboard/site_demo/index.html （再生成: `node site/build_demo.mjs`）
+- エントリー専用サイト（本番・受付は 2027-02-01 から）: https://numazu-quiz-scoreboard.pages.dev

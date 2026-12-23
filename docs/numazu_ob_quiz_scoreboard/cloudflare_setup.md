@@ -25,7 +25,7 @@
 ## 3. Pages プロジェクトを作って GitHub と連携
 1. **Workers & Pages → Create → Pages → Connect to Git**。GitHub を連携し、リポジトリ `numazu-quiz-scoreboard` を選択。
 2. ビルド設定:
-   - Project name: 例 `numazu-quiz`（URL が `https://numazu-quiz.pages.dev` になります）
+   - Project name: 例 `numazu-quiz`（URL が `https://numazu-quiz-scoreboard.pages.dev` になります）
    - Production branch: `main`
    - **Root directory（詳細設定）: `site`**
    - Build command: 空欄
@@ -42,8 +42,8 @@
 1. 左メニュー **Zero Trust**（初回は組織名を決め、無料プランを選択）。
 2. **Access → Applications → Add an application → Self-hosted**。
 3. Application name: `沼東クイズ管理`。**Application domain を2つ**追加:
-   - `numazu-quiz.pages.dev` / Path `admin`
-   - `numazu-quiz.pages.dev` / Path `api/admin`
+   - `numazu-quiz-scoreboard.pages.dev` / Path `admin`
+   - `numazu-quiz-scoreboard.pages.dev` / Path `api/admin`
    （独自ドメインを使うならそのドメインでも同様に）
 4. Policy: Action=**Allow**、Include=**Emails**、運営メンバーのメールアドレスを列挙。
 5. 保存後、アプリケーションの **Overview** にある **Application Audience (AUD) Tag** をコピー。Zero Trust の **Settings → Custom Pages**付近または URL に出る **Team domain**（`xxxx.cloudflareaccess.com`）も控える。
@@ -54,7 +54,7 @@
 7. 確認: シークレットウィンドウで `/admin/` を開く → メール認証の画面が出れば OK。ログイン後に一覧が出る。
 
 ## 5. Turnstile（ボット対策）
-1. 左メニュー **Turnstile → Add widget**。Widget name: `numazu-entry`、Hostname に公開ドメイン（`numazu-quiz.pages.dev` 等）、Mode: Managed。
+1. 左メニュー **Turnstile → Add widget**。Widget name: `numazu-entry`、Hostname に公開ドメイン（`numazu-quiz-scoreboard.pages.dev` 等）、Mode: Managed。
 2. 表示される **Site Key** と **Secret Key** をコピー。
 3. Pages の **Variables and Secrets** に追加（Production）:
    - `TURNSTILE_SITE_KEY` = Site Key
@@ -104,7 +104,7 @@
    - `SLASH_KEY_HASHES` = 3 のコード（複数の部屋を許す場合はカンマ区切り）
    - （任意）`SLASH_ALLOWED_ORIGINS` = 許可するアプリのオリジン。カンマ区切り。**既定は `https://nienu1976.github.io,localhost`**（`localhost` は開発用の localhost/127.0.0.1 の意味）。アプリを別のドメインに置く場合だけ設定します（設定すると既定は置き換わります）。
 5. **再デプロイ**（Deployments → 最新の「Retry deployment」）で反映。
-6. 確認: 担当端末ページに中継URL（例 `https://numazu-quiz.pages.dev`）と合言葉を入れて、接続状態が緑（または黄）になる。合言葉を間違えると「合言葉が違います」と出る。
+6. 確認: 担当端末ページに中継URL（例 `https://numazu-quiz-scoreboard.pages.dev`）と合言葉を入れて、接続状態が緑（または黄）になる。合言葉を間違えると「合言葉が違います」と出る。
 - 合言葉は秘密です。リポジトリやチャットに貼らない。大会後は `SLASH_KEY_HASHES` を削除すれば中継は止まります。
 - 保存されるのは問題番号・スラッシュを記録した問題文・位置・時刻のみ（個人情報なし）。大会後に D1 Console で `DELETE FROM slash_event; DELETE FROM slash_room;` で消せます。
 - `/api/slash/*` は Access の保護対象ではありません（スマホから合言葉だけで使うため）。`/api/admin` のみ Access で守られています。
@@ -135,3 +135,12 @@ npm test
 - 大会後の個人情報削除: 管理ページ下部の「全件削除」（CSV書き出し後に実行。確認ダイアログ＋「削除」入力あり）。
 - 受付開始は `site.config.json` の `opensAt`（現在 2027-02-01 00:00 JST）。それ以前はフォームが「受付開始前」表示になります。
 - バックアップ: 開催前に管理ページから CSV を書き出して保管。
+
+## 9. 設定記録
+### 2026-12-23（統括セッション）
+- サイトURL: https://numazu-quiz-scoreboard.pages.dev （Pages プロジェクト名 `numazu-quiz-scoreboard`。GitHub 連携で `main` へ push すると自動デプロイ。ルート `site`、出力 `public`、ビルドコマンドなし）
+- D1 `numazu-entry`（APAC）作成、マイグレーション 0001〜0003 適用済み。バインディング `DB` は `site/wrangler.toml` から自動適用
+- Turnstile ウィジェット `numazu-quiz-entry`（ドメイン numazu-quiz-scoreboard.pages.dev）。公開キーは `wrangler.toml` の `[vars]`、`TURNSTILE_SECRET` は Pages の secret（値は記録しない）
+  - 注意: `wrangler.toml` があるプロジェクトでは、ダッシュボード/API で入れた平文の環境変数は無視される。平文は `[vars]`、秘密は secret に入れる
+- 未設定: Cloudflare Access（Zero Trust が未有効化。`/admin` と `/api/admin/*` は現在 401 で閉じている）、`SLASH_KEY_HASHES`、シート連携
+- 失敗した試み: クラウドセッションから `wrangler pages deploy` は不可。ネットワーク secret がアップロード用の一時JWTを上書きし `check-missing` が 8000013 で失敗するため。GitHub 連携に切り替えた
