@@ -95,9 +95,11 @@ describe('1R 同点の決め手の記録', () => {
     expect(r1State(d).tieInputs[b]).toEqual({ half: 31 });
     expect(d.r1Events.filter((e) => e.type === 'setTieInput')).toHaveLength(2);
     d = r1Dispatch(d, { type: 'finalize' });
-    // 送信時刻 at は数字の並びが偶然「31」を含みうるので除いてから調べる（以前ここが時々失敗していた）
-    const { at: _at, ...rest } = buildPayload(d) as unknown as Record<string, unknown>;
-    const json = JSON.stringify(rest);
+    // 1R 表示（tab=r1）のペイロードを調べる。送信時刻 at は固定値を渡す
+    // （以前は Date.now() の桁に偶然「31」が含まれると失敗していた。2026-12-19〜20 に観測）
+    const p = buildPayload({ ...d, ui: { ...d.ui, tab: 'r1' } }, 0);
+    expect(p.stage).toBe('r1');
+    const json = JSON.stringify(p);
     expect(json).not.toContain('tieInput');
     expect(json).not.toContain('"half"');
     expect(json).not.toMatch(/(^|[^0-9])31([^0-9]|$)/);
