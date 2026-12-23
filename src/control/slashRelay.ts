@@ -39,6 +39,7 @@ export class SlashRelay {
   private judgedTo = 0; // 判定済みの最後の通し問題番号
   private held = new Map<number, SlashCue>(); // 判定待ちのスラッシュ（問題番号ごとに最新の1件）
   private released = new Set<string>(); // 投影へ送った ID（1手戻す→再判定や再取得で二重に出さない）
+  private releasedQno = new Set<number>(); // 投影した問題番号（問題文だけの分を出し直さない）
   private pushing = false;
   private polling = false;
   private timers: ReturnType<typeof setInterval>[] = [];
@@ -105,6 +106,7 @@ export class SlashRelay {
   /** 操作画面の状態が変わるたびに呼ぶ。qno まで判定（正解・誤答・スルー）済み。保留中の該当分を投影する */
   setJudged(qno: number) {
     this.judgedTo = qno;
+    for (const n of this.releasedQno) if (n > qno + 1) this.releasedQno.delete(n); // データの消去・復元で番号が大きく戻った場合
     const ready = [...this.held.values()].filter((c) => this.isJudged(c.qno)).sort((a, b) => a.qno - b.qno);
     ready.forEach((c) => this.held.delete(c.qno));
     const cue = ready.pop(); // まとめて判定済みになった場合（復元など）は最後の1問だけ
@@ -117,6 +119,7 @@ export class SlashRelay {
   private isJudged(qno: number) { return qno > QUESTION_BASE_PAPER && qno <= this.judgedTo; }
   private release(cue: SlashCue) {
     this.released.add(cue.id);
+    this.releasedQno.add(cue.qno);
     this.lastCue = { cue, at: this.now() };
     this.safe(() => this.deps.post({ type: 'slash', cue }));
   }
@@ -131,11 +134,18 @@ export class SlashRelay {
       if (!r.ok || !r.data) { this.markError(r.error, r.status); return; }
       this.markOk();
       const evs = Array.isArray(r.data.events) ? r.data.events : [];
-      for (const e of evs) {
-        if (typeof e?.cid !== 'string' || typeof e.text !== 'string' || !Number.isInteger(e.qno) || !Number.isInteger(e.pos)) continue; // 想定外の中身は転送しない
+      // スラッシュ（pos>=0）を先に扱う: 同じ回に届いた「問題文だけ」より優先する
+      for (const e of [...evs].sort((a, b) => Number((a?.pos ?? 0) < 0) - Number((b?.pos ?? 0) < 0))) {
+        if (typeof e?.cid !== 'string' || typeof e.text !== 'string' || !Number.isInteger(e.qno) || !Number.isInteger(e.pos) || e.pos < -1) continue; // 想定外の中身は転送しない
         const cue: SlashCue = { id: e.cid, qno: e.qno, text: e.text, pos: e.pos, ...(typeof e.answer === 'string' && e.answer ? { answer: e.answer } : {}) };
         if (this.released.has(cue.id)) continue;
         const judged = this.isJudged(cue.qno);
+        if (cue.pos < 0) { // 問題文だけ（スラッシュ無し）。スラッシュがあればそちらを出す
+          if (this.releasedQno.has(cue.qno)) continue;
+          if (judged) { if (cue.qno === this.judgedTo) this.release(cue); } // 判定に間に合わなかった直近の1問だけ後から出す
+          else if (!((this.held.get(cue.qno)?.pos ?? -1) >= 0)) this.held.set(cue.qno, cue);
+          continue;
+        }
         this.setStatus({ lastSlash: { qno: e.qno, text: e.text, pos: e.pos, at: this.now(), held: !judged } });
         if (judged) { this.held.delete(cue.qno); this.release(cue); } // 判定後に届いた分は、届いた時点で投影
         else this.held.set(cue.qno, cue);

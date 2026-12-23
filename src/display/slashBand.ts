@@ -35,7 +35,8 @@ export class SlashBandState {
   onCue(cue: SlashCue, now: number): boolean {
     if (!(cue.qno >= 1)) return false;
     if (this.qno !== null && this.qno > 0 && cue.qno >= this.qno) return false;
-    if (!cue.text || !Number.isInteger(cue.pos) || cue.pos < 0) return false;
+    if (!cue.text || !Number.isInteger(cue.pos) || cue.pos < -1) return false;
+    if (cue.pos < 0 && this.cue && this.cue.qno === cue.qno && this.cue.pos >= 0) return false; // スラッシュ入りを問題文だけで上書きしない
     this.cue = cue; this.shownAt = now; this.shownQno = this.qno;
     return true;
   }
@@ -103,7 +104,8 @@ export function createSlashBand(stage: HTMLElement, state = new SlashBandState()
       return;
     }
     const cs = charsOf(c.text);
-    const p = Math.min(c.pos, cs.length);
+    const p = c.pos < 0 ? cs.length : Math.min(c.pos, cs.length); // スラッシュ無しは全文を濃く出し、印を隠す
+    el.querySelector<HTMLElement>('.sb-mk')!.style.display = c.pos < 0 ? 'none' : '';
     rd.textContent = cs.slice(0, p).join('');
     rest.textContent = cs.slice(p).join('');
     const a = c.answer ?? '';

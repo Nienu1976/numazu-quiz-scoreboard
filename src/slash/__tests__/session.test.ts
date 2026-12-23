@@ -79,7 +79,7 @@ describe('担当端末（中継あり）', () => {
     await s.tick();
     s.tap(1);
     await vi.waitFor(() => expect(store.outbox).toHaveLength(0));
-    const post = calls.find((c) => c.url.endsWith('/api/slash/events') && c.init.method === 'POST')!;
+    const post = calls.find((c) => c.url.endsWith('/api/slash/events') && c.init.method === 'POST' && JSON.parse(c.init.body as string).pos >= 0)!; // 問題文の先送り（pos=-1）は除く
     expect(JSON.parse(post.init.body as string)).toMatchObject({ qno: 105, text: 'さしすせそ', pos: 2 });
     expect((post.init.headers as Record<string, string>)['x-slash-key']).toBe(encodeURIComponent('合言葉です'));
     expect(store.records.get(105)!.pos).toBe(2); // 記録は残る
@@ -123,5 +123,23 @@ describe('担当端末（中継あり）', () => {
     expect(s.conn.kind).toBe('error');
     hang = false; await s.tick();
     expect(s.conn.kind).toBe('ok');
+  });
+});
+
+describe('担当端末: 問題文の先送り（スラッシュ無しでも投影できるように）', () => {
+  const posts = (calls: { url: string; init: RequestInit }[]) => calls.filter((c) => c.url.includes('/events') && c.init.method === 'POST').map((c) => JSON.parse(c.init.body as string));
+  it('いまの問題と次の問題を pos=-1 で1回だけ送り、記録・書き出しには残さない', async () => {
+    const { s, store, calls } = mk((url) => (url.includes('/state') ? state({ qno: 1 }) : res(201, { ok: true })));
+    await s.tick(); await s.tick();
+    expect(posts(calls).map((b) => [b.qno, b.pos, b.text])).toEqual([[1, -1, 'あいうえお'], [2, -1, 'かきくけこ']]);
+    expect(store.records.size).toBe(0);
+    expect(store.outbox).toHaveLength(0);
+  });
+  it('得点表示PCが見えない・対象外の時は送らない', async () => {
+    for (const o of [{ qno: 1, ageMs: SCORE_STALE_MS + 1 }, { qno: 0, active: false }]) {
+      const { s, calls } = mk((url) => (url.includes('/state') ? state(o) : res(201, { ok: true })));
+      await s.tick();
+      expect(posts(calls)).toEqual([]);
+    }
   });
 });

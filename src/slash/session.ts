@@ -1,6 +1,6 @@
 // スラッシュ担当端末の動作（DOM に依存しない）。記録は必ず端末内に保存し、中継への送信は「できれば」。
 import { relayCall, normalizeRelayUrl, type RelayConfig } from '../shared/slashClient';
-import { SlashStore } from './store';
+import { SlashStore, newCid } from './store';
 import { lengthOf, clampPos } from './text';
 
 export type ConnKind = 'off' | 'ok' | 'quiet' | 'error';
@@ -9,6 +9,10 @@ export interface ScoreState { known: boolean; qno: number; active: boolean; labe
 
 /** 得点表示PCからの状態更新がこれより古ければ「見えない」とみなす（操作画面は約10秒ごとに送る） */
 export const SCORE_STALE_MS = 30_000;
+/** スラッシュが無い問題も投影できるよう、問題文と解答を先に送っておく問題数（いまの問題＋次の問題） */
+export const PRELOAD_AHEAD = 1;
+/** いまの問題の問題文は、この間隔で送り直す（操作画面の再読み込み後も拾えるように。中継の初回取得は30秒分） */
+export const PRELOAD_RESEND_MS = 25_000;
 
 interface Deps { fetch?: typeof fetch; now?: () => Date; timeoutMs?: number }
 
@@ -19,6 +23,7 @@ export class SlashSession {
   private lastActiveQno: number | null = null;
   private chain: Promise<void> = Promise.resolve();
   private ticking = false;
+  private preSent = new Map<string, number>(); // 先に送った問題文（番号・本文・解答ごとの送信時刻）
   onChange: () => void = () => undefined;
 
   constructor(public store: SlashStore, private deps: Deps = {}) {}
@@ -81,6 +86,7 @@ export class SlashSession {
           this.setConn('error', r.error ?? 'つながりません');
         }
         if (r.ok || this.store.outbox.length) await this.flushInner();
+        if (r.ok) await this.preload(); // スラッシュの記録を先に送ってから
       } catch { this.setConn('error', 'つながりません'); }
       finally { this.ticking = false; }
     });
@@ -105,7 +111,27 @@ export class SlashSession {
       break; // 順番を保つため、失敗したらそこで止める
     }
   }
+  /** 得点表示の「いまの問題」の問題文と解答を、スラッシュ無し（pos=-1）で中継へ送る。記録・未送信には残さない */
+  private async preload() {
+    if (!this.score.active || this.conn.kind !== 'ok') return;
+    const now = this.deps.now?.().getTime() ?? Date.now();
+    for (let i = 0; i <= PRELOAD_AHEAD; i++) {
+      const qno = this.score.qno + i;
+      const text = this.store.questions.get(qno);
+      if (text === undefined) continue;
+      const answer = this.store.answers.get(qno);
+      const key = JSON.stringify([qno, text, answer ?? '']);
+      const last = this.preSent.get(key);
+      if (last !== undefined && !(i === 0 && now - last >= PRELOAD_RESEND_MS)) continue;
+      const body = { cid: newCid(), qno, text, pos: -1, ...(answer ? { answer } : {}) };
+      const r = await relayCall(this.cfg, 'POST', 'events', { body }, { fetch: this.deps.fetch, timeoutMs: this.deps.timeoutMs });
+      if (!r.ok && r.status !== 422 && r.status !== 413) break; // 次の周期でやり直す
+      this.preSent.set(key, now);
+    }
+  }
   private setConn(kind: ConnKind, message: string) {
+    // 得点表示PCが見えるようになった時は、問題文を送り直す（操作画面が中継をオンにする前に送った分は届かないため）
+    if (kind === 'ok' && this.conn.kind !== 'ok') this.preSent.clear();
     if (this.conn.kind === kind && this.conn.message === message) { this.onChange(); return; }
     this.conn = { kind, message };
     this.onChange();

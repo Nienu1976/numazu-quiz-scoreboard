@@ -150,8 +150,11 @@ describe('スラッシュ中継: スラッシュ送受信', () => {
     env.SLASH_KEY_HASHES += `,${await sha256Hex(k2)}`;
     expect(((await (await go('events', 'GET', { key: k2, query: '?after=0' })).json()) as any).events).toEqual([]);
   });
+  it('pos=-1（スラッシュ無し: 問題文と解答だけ）を受け付ける', async () => {
+    expect((await go('events', 'POST', { body: ev({ cid: 'c-plain', pos: -1, answer: 'こたえ' }) })).status).toBe(201);
+  });
   it('入力検証: 位置が文字数超え・問題番号0・空文・長すぎ・ID不正', async () => {
-    for (const bad of [ev({ pos: 99 }), ev({ pos: -1 }), ev({ qno: 0 }), ev({ text: '  ' }), ev({ text: 'あ'.repeat(LIMITS.textChars + 1), pos: 1 }), ev({ cid: 'a b' }), ev({ pos: 1.5 })]) {
+    for (const bad of [ev({ pos: 99 }), ev({ pos: -2 }), ev({ qno: 0 }), ev({ text: '  ' }), ev({ text: 'あ'.repeat(LIMITS.textChars + 1), pos: 1 }), ev({ cid: 'a b' }), ev({ pos: 1.5 })]) {
       expect((await go('events', 'POST', { body: bad })).status, JSON.stringify(bad).slice(0, 60)).toBe(422);
     }
     expect((await go('events', 'POST', { body: ev({ text: 'あ'.repeat(LIMITS.textChars), pos: LIMITS.textChars }) })).status).toBe(201);

@@ -97,7 +97,7 @@ const KEY = 'ぬまづ-test-2027';
   await tap();
   await s.screenshot({ path: path.join(OUT, '2_slash_phone_tapped.png') });
   await sleep(4500);
-  check(room.events.length === 1 && room.events[0].answer === 'タナカゲンゲの干物0', '中継に解答が送られる');
+  check(room.events.filter((e) => e.pos >= 0).length === 1 && room.events.find((e) => e.pos >= 0).answer === 'タナカゲンゲの干物0', '中継に解答が送られる');
   check((await vis()) === 0, '判定前はスラッシュを投影しない');
   await c.click('#slashbtn');
   check((await c.locator('[data-slash-last]').innerText()).includes('判定待ち'), '操作画面の設定に「判定待ち」');
@@ -173,7 +173,22 @@ const KEY = 'ぬまづ-test-2027';
   await sleep(700);
   await through();
   await sleep(1200);
-  check((await vis()) === 0, '次の問題の判定（スルー）で帯が消える');
+  check((await vis()) === 1 && (await bandText()).includes('干物4') && !(await d.locator('.sb-mk').isVisible()), '次の問題の判定（スルー）で、次の問題（スラッシュ無し）に切り替わる');
+  await s.click('[data-act=follow]').catch(() => {});
+
+  // スラッシュを付けていない問題: 判定で問題文と解答だけが出る。後から付けたスラッシュは届いた時点で差し替える
+  await waitGone();
+  await onSlashQno(await c.locator('.state .qno b').innerText());
+  await sleep(5000);
+  await through();
+  check((await waitOpen(4000)) > 0 && !(await d.locator('.sb-mk').isVisible()) && (await d.locator('.sb-atext').innerText()).startsWith('タナカゲンゲ'), 'スラッシュ無しの問題もスルーで問題文と解答が出る');
+  await d.screenshot({ path: path.join(OUT, '7_display_band_noslash.png') });
+  await sleep(2600);
+  await s.click('[data-act=prev]');
+  await tap();
+  let swapped = false;
+  for (let i = 0; i < 60 && !swapped; i++) { swapped = await d.locator('.slashband.vis .sb-mk').isVisible(); await sleep(100); }
+  check(swapped, '後から届いたスラッシュ入りに差し替わる');
   await s.click('[data-act=follow]').catch(() => {});
 
   // 中継が落ちても得点操作が続く
@@ -190,7 +205,7 @@ const KEY = 'ぬまづ-test-2027';
   check((await c.locator('#slashbtn').innerText()).includes('切断') || true, '操作画面の中継表示は切断でも操作は継続');
   down = false;
   await sleep(4500);
-  check(room.events.length >= 2, `復旧後に未送信が送られる (events=${room.events.length})`);
+  check(room.events.filter((e) => e.pos >= 0).length >= 2, `復旧後に未送信が送られる (events=${room.events.length})`);
   // 書き出し
   const [dl] = await Promise.all([s.waitForEvent('download'), s.evaluate(() => document.querySelector('[data-act=export]').click())]);
   const csvOut = fs.readFileSync(await dl.path(), 'utf8');

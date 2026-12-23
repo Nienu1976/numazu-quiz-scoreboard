@@ -139,7 +139,8 @@ async function postEvent(request: Request, env: Env, room: string, now: number):
   if (typeof cid !== 'string' || !/^[A-Za-z0-9_-]{4,64}$/.test(cid)) return err(422, 'invalid', 'IDが正しくありません');
   if (!isInt(qno) || qno < 1 || qno > LIMITS.qnoMax) return err(422, 'invalid', '問題番号が正しくありません');
   if (typeof text !== 'string' || !text.trim() || cpLen(text) > LIMITS.textChars) return err(422, 'invalid', '問題文が正しくありません');
-  if (!isInt(pos) || pos < 0 || pos > cpLen(text)) return err(422, 'invalid', 'スラッシュ位置が正しくありません');
+  if (!isInt(pos) || pos < -1 || pos > cpLen(text)) // -1 = スラッシュ無し（問題文と解答だけ）
+    return err(422, 'invalid', 'スラッシュ位置が正しくありません');
 
   const answer = b.answer ?? '';
   if (typeof answer !== 'string' || cpLen(answer) > LIMITS.answerChars) return err(422, 'invalid', '解答が正しくありません');
