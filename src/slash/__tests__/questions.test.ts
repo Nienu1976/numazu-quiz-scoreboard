@@ -27,8 +27,8 @@ describe('問題文CSV', () => {
     expect(q('5,甲、乙,丙の問題\n').questions[0]).toEqual({ qno: 5, text: '甲、乙,丙の問題' });
     expect(q('番号,問題文\n5,a,b\n').questions[0]!.text).toBe('a,b');
   });
-  it('解答列は見出し名（解答・答え・正解）で判断し、列順は自由', () => {
-    for (const name of ['解答', '答え', '正解', ' 解 答 ']) {
+  it('解答列は見出し名（解答・答え・正解・正答）で判断し、列順は自由', () => {
+    for (const name of ['解答', '答え', '正解', '正答', ' 解 答 ']) {
       const r = q(`${name},問題文,No\nこたえ,もんだい,101\n,つぎ,102\n`);
       expect(r.questions).toEqual([{ qno: 101, text: 'もんだい', answer: 'こたえ' }, { qno: 102, text: 'つぎ' }]);
       expect(r.answerColumn).toBe(name.trim());
@@ -38,7 +38,7 @@ describe('問題文CSV', () => {
     expect(q('番号\t解答\t問題文\n3\tこたえ\tもんだい\n').questions).toEqual([{ qno: 3, text: 'もんだい', answer: 'こたえ' }]);
   });
   it('見出しが違う列は解答にしない（位置で推測しない）', () => {
-    for (const name of ['備考', '解答者', '正解数']) {
+    for (const name of ['備考', '解答者', '正解数', '正答率']) {
       const r = q(`番号,問題文,${name}\n1,もん,x\n`);
       expect(r.answerColumn).toBeNull();
       expect(r.questions).toEqual([{ qno: 1, text: 'もん' }]);

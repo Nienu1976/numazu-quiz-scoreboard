@@ -1,6 +1,6 @@
 // 問題文ファイル（CSV/TSV/Excel）の読み込み。CSVは UTF-8（BOM可）・Shift_JIS、ヘッダ有無どちらも可。
 // 列は見出し行の名前で判断する（列順は自由）。見出しで分からない時だけ 1列目=問題番号・2列目=問題文。
-// 解答列は見出し（解答・答え・正解）がある時だけ使い、位置では推測しない。
+// 解答列は見出し（解答・答え・正解・正答）がある時だけ使い、位置では推測しない。
 import { decodeCsvBytes, parseCsv } from '../control/csv';
 import { isZip, isOleFile, readXlsx } from './xlsx';
 
@@ -12,7 +12,7 @@ export const XLS_MESSAGE = '旧形式の Excel（.xls）やパスワード付き
 // 並び順が優先順位（「問題文」と「問題」の両方があれば「問題文」）
 const NO_ALIASES = ['問題番号', '番号', '問題no', '問題no.', 'no', 'no.', '#', 'qno', 'q', '問', 'number', 'id'];
 const TEXT_ALIASES = ['問題文', '問題', '本文', '文章', 'question', 'text', '問題内容'];
-const ANSWER_ALIASES = ['解答', '答え', '正解'];
+const ANSWER_ALIASES = ['解答', '答え', '正解', '正答'];
 const norm = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[\s_]/g, '');
 const zen2han = (s: string) => s.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
 
@@ -28,10 +28,10 @@ const find = (h: string[], aliases: string[]) => {
   for (const a of aliases) { const i = h.indexOf(a); if (i >= 0) return i; }
   return -1;
 };
-/** 解答の列。完全一致を優先し、無ければ「解答（読み）」のような括弧書き付きだけを認める（「解答者」「正解数」は拾わない） */
+/** 解答の列。完全一致を優先し、無ければ「解答（読み）」のような括弧書き付きだけを認める（「解答者」「正解数」「正答率」は拾わない） */
 function findAnswer(h: string[]): number {
   const exact = find(h, ANSWER_ALIASES);
-  return exact >= 0 ? exact : h.findIndex((x) => /^(解答|答え|正解)[(\[【〔].*[)\]】〕]$/.test(x));
+  return exact >= 0 ? exact : h.findIndex((x) => /^(解答|答え|正解|正答)[(\[【〔].*[)\]】〕]$/.test(x));
 }
 
 /** 表（行×列）から問題を読む。join: CSV の引用符なしカンマで増えた列を、最後の列につなげる（Excel では false） */
@@ -99,4 +99,4 @@ export async function parseQuestionsFile(name: string, buf: ArrayBuffer): Promis
 
 /** 読み込み結果の説明（担当者向け） */
 export const describeColumns = (r: ParsedQuestions) =>
-  `${r.sheet !== undefined ? `シート「${r.sheet}」を読み込みました。` : ''}解答列: ${r.answerColumn !== null ? `「${r.answerColumn}」列を使用` : '見つからず（解答なしで表示します。解答を出すには見出しを「解答」「答え」「正解」にしてください）'}`;
+  `${r.sheet !== undefined ? `シート「${r.sheet}」を読み込みました。` : ''}解答列: ${r.answerColumn !== null ? `「${r.answerColumn}」列を使用` : '見つからず（解答なしで表示します。解答を出すには見出しを「解答」「答え」「正解」「正答」にしてください）'}`;
