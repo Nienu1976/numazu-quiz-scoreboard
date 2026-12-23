@@ -7,5 +7,5 @@ compatibility_date = "2025-01-01"
 binding = "DB"
 database_name = "numazu-entry"
 # ↓ D1 を作成したら、表示された database_id に書き換える（秘密情報ではない）。ローカル開発(--local)ではこのままで動く
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "16b4f01a-00c4-4958-adc3-d81065527557"
 migrations_dir = "migrations"
