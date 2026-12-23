@@ -296,8 +296,7 @@ import { drawName } from '../../name';
       x: boxX + boxW * 0.5, maxW: maxTextW,
       font: (s) => `400 ${s}px "Dela Gothic One", sans-serif`,
       one: { size: Math.round(w * 0.13), y: textY },
-      // 2行は下が看板に隠れるので上に寄せる
-      two: { size: Math.round(w * 0.1), y: [boxY + boxH * 0.19, boxY + boxH * 0.43] }
+      two: { size: Math.round(w * 0.11), y: [textY - w * 0.065, textY + w * 0.065] }
     });
 
     if (subtitle) {

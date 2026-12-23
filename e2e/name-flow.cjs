@@ -148,11 +148,10 @@ async function inspect(d, where) {
   await shot('12_final', 2500);
   check(await flatCheck('13_final_flat', '2D盤面(決勝)'), '決勝の2D盤面を確認した');
   for (let i = 0; i < 300 && (await fstep.count()); i++) { await fstep.click(); await sleep(50); }
-  await shot('14_champion', 9000);
-  for (let i = 1; i <= 2; i++) {
-    const next = c.getByRole('button', { name: /^次へ/ }).first();
-    if (await next.count()) { await next.click(); await shot(`15_champion_${i}`, 5000); }
-  }
+  // 優勝演出はボタンを押さずに最後（出航）まで進む
+  await shot('14_champion', 11000);
+  await shot('15_champion_1', 7000);
+  await shot('15_champion_2', 12000);
   if (await d.locator('.champ-name').isVisible()) await inspect(d, '優勝の帯');
   else check(false, '優勝の帯を確認した');
 

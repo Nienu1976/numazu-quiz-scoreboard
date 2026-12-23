@@ -44,6 +44,8 @@ body{background:#000;color:var(--shiro);font:15px/1.4 "BIZ UDPGothic",sans-serif
 .flash .pname.two .nl{font-size:.76em}
 .champ-name{max-width:70cqw}
 .champ-name.two .nl{font-size:.8em}
+/* 優勝演出中は上部の見出しを畳む（大漁旗・看板と重ねない） */
+.stage.champ-on>.hd{visibility:hidden}
 .flash small{font:900 3.6cqw "Big Shoulders Stencil Display",Impact,sans-serif}
 /* 2D 表示（待機・1R結果） */
 .plain{position:absolute;inset:0;z-index:6;background:var(--ai);display:none;padding:3cqw 3cqw 2cqw}

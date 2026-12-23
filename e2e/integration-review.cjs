@@ -477,14 +477,17 @@ const AFF = ['沼津東高OB', '静岡大学', '三島北高', '富士宮クイ�
   await shot('F_優勝演出_自動再生後', 6000);
   const champPanel = await c.locator('#champ-panel:not([hidden])').count();
   const steps2 = [];
-  for (const nm of ['準優勝以下', '出航']) {
-    if (await c.locator('#champ-panel [data-c=next]:not([disabled])').count()) {
-      await c.locator('#champ-panel [data-c=next]').click();
-      steps2.push((await lastPayload()).round.champStep);
-      await shot(`F_優勝演出_${nm}`, 4000);
-    }
+  for (const nm of ['準優勝以下', '出航']) { // ボタンを押さなくても時間で進む
+    const want = steps2.length + 1;
+    for (let i = 0; i < 80 && (await lastPayload()).round.champStep < want; i++) await sleep(250);
+    steps2.push((await lastPayload()).round.champStep);
+    await shot(`F_優勝演出_${nm}`, 4000);
   }
-  check(champPanel === 1 && steps2.join() === '1,2', 'F-4', `優勝演出パネルが出て「次へ」で 準優勝以下→出航 に進む（champStep ${steps2.join('→')}）`);
+  check(champPanel === 1 && steps2.join() === '1,2', 'F-4', `優勝演出が自動で 準優勝以下→出航 に進む（champStep ${steps2.join('→')}）`);
+  await c.locator('#champ-panel [data-c=replay]').click(); await sleep(500);
+  const replayed = (await lastPayload()).round.champStep;
+  await c.locator('#champ-panel [data-c=skip]').click(); await sleep(500);
+  check(replayed === 0 && (await lastPayload()).round.champStep === 2, 'F-5', '「最初から再生」「最終画面へ」が使える');
   await finalizeUnit();
   await shot('F_確定後', 800);
 

@@ -296,7 +296,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
   interface Model { envelopes?: { initial: string; used: boolean; current: boolean }[]; timeUp?: boolean; champ?: { order: number[]; step: number }; kind: string; label: string; phase: R2['phase']; sdRemaining?: number; seatsToWin: number; winCount: number; seats: P[]; questionNo: number }
   const REST_SCALE = (n: number, kind: string) => (kind === 'F' && n <= 4 ? 1.4 : kind === 'SF' ? 0.85 : kind === '3R-C' ? 0.6 : 1);
   const champ = createChampion({
-    scene, stage, rigs: () => rigs, lite: () => lite,
+    scene, stage, camera, rigs: () => rigs, lite: () => lite,
     setRank: (seat, rank) => { if (S[seat]) { S[seat]!.champRank = rank; syncTex(seat, false, true); } },
     flipTag: (seat) => flipTag(seat),
   });
@@ -368,7 +368,11 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
       const info = { order: m.champ.order, names: S.map((p) => nameLines(p.n, p.n2)), label: m.label };
       const key = `${m.label}|${m.champ.order.join(',')}`;
       const cs = (cues ?? []).find((c) => c.kind === 'champNext');
-      if (cs && champ.active() && champKey === key) champ.playStep(info, m.champ.step);
+      if (cs && cs.step === 0 && fontsReady) {
+        // 操作画面の「最初から再生」: 札を作り直して決着から流す
+        champ.clear(); buildRigs(m.seats.length, scale); renderAll();
+        champKey = key; champ.playIntro(info); S.forEach((_, i) => { if (i !== info.order[0]) syncTex(i, false, true); });
+      } else if (cs && champ.active() && champKey === key) champ.playStep(info, m.champ.step);
       else if (cues?.length && !cs && !champ.active() && fontsReady) { champKey = key; champ.playIntro(info); S.forEach((_, i) => { if (i !== info.order[0]) syncTex(i, false, true); }); }
       else { champKey = key; champ.show(info, m.champ.step); }
       return;

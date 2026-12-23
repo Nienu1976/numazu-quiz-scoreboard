@@ -22,8 +22,20 @@ export interface Champion {
   tick(now: number, dt: number): void;
 }
 
+// 配置は画面座標（16:9 の 1920x1080 換算）で決め、造形の実寸を測って枠に収める。要素どうしは重ねない。
+type Rect = [x0: number, y0: number, x1: number, y1: number];
+const WINNER = { cx: 1625, cy: 500, h: 580 };                       // 右の列: 優勝者の札
+const SIGN: Rect = [580, 20, 1080, 176];                            // 中央上: 看板
+const FLAG: Rect[] = [[320, 196, 1340, 780], [320, 196, 1340, 676]]; // 中央: 大漁旗（段0, 段1）
+const OTHERS = [{ cy: 935, h: 240, gap: 270 }, { cy: 885, h: 340, gap: 340 }]; // 下段: 2〜4位（段0, 段1）
+const OTHERS_CX = 830;
+const LIGHT: Rect[] = [[60, 190, 290, 1040], [60, 190, 290, 1040], [60, 130, 290, 820]]; // 左の列: 灯台
+const BOAT: Rect = [430, 70, 1270, 810];                            // 段2: 漁船
+const BOAT_START: Rect = [320, 40, 1380, 830];
+const DOCK_TOP = 850;                                               // 段2: 岸壁（下の帯は 955 から）
+
 export function createChampion(o: {
-  scene: THREE.Scene; stage: HTMLElement; rigs: () => any[]; lite: () => boolean;
+  scene: THREE.Scene; stage: HTMLElement; camera: THREE.PerspectiveCamera; rigs: () => any[]; lite: () => boolean;
   setRank: (seat: number, rank: number) => void; // 黒板の表示（優勝・準優勝・3位・4位）を更新
   flipTag: (seat: number) => void;
 }): Champion {
@@ -31,13 +43,36 @@ export function createChampion(o: {
   let flag: THREE.Group | null = null, small: THREE.Group | null = null, house: THREE.Group | null = null;
   let boat: THREE.Group | null = null, board: THREE.Group | null = null, dock: THREE.Group | null = null;
   let band: HTMLElement | null = null, white: HTMLElement | null = null;
-  let bw = 3.5; // 漁船の自然幅（造形の大きさに依らず画面上の大きさを揃える）
+  const natural = new Map<THREE.Object3D, THREE.Box3>(); // 拡大率1・原点に置いたときの外形
   let t0 = 0, beamAmp = 0, beamOn = false, flagWave = false;
   const timers: number[] = [];
-  const kill = () => { timers.forEach(clearTimeout); timers.length = 0; };
+  let settled: gsap.core.Tween | null = null;
+  const kill = () => { timers.forEach(clearTimeout); timers.length = 0; settled?.kill(); settled = null; };
 
   const root = new THREE.Group();
   o.scene.add(root);
+
+  /* ---- 画面座標 → 3D ---- */
+  const unit = (z: number) => ((o.camera.position.z - z) * Math.tan((o.camera.fov * Math.PI) / 360)) / 540; // 1px あたりの長さ
+  const at = (px: number, py: number, z: number) => new THREE.Vector3((px - 960) * unit(z), o.camera.position.y + (540 - py) * unit(z), z);
+  /** 造形を枠に収めるときの位置と拡大率（縦横比は保つ・中央寄せ） */
+  function fit(obj: THREE.Object3D, [x0, y0, x1, y1]: Rect, z = 0) {
+    const box = natural.get(obj)!;
+    const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+    const s = Math.min(((x1 - x0) * unit(z)) / size.x, ((y1 - y0) * unit(z)) / size.y);
+    return { s, p: at((x0 + x1) / 2, (y0 + y1) / 2, z).sub(c.multiplyScalar(s)) };
+  }
+  const put = (obj: THREE.Object3D, rect: Rect, z = 0) => { const f = fit(obj, rect, z); G.killTweensOf([obj.position, obj.scale]); obj.position.copy(f.p); obj.scale.setScalar(f.s); };
+  const measure = (obj: THREE.Object3D, skip?: THREE.Object3D) => {
+    const parent = skip?.parent;
+    if (skip) parent!.remove(skip); // 光の帯は大きさに含めない
+    obj.updateMatrixWorld(true);
+    natural.set(obj, new THREE.Box3().setFromObject(obj));
+    if (skip) parent!.add(skip);
+  };
+  /** 札の置き場所（h は札の高さ px） */
+  const cardAt = (cx: number, cy: number, h: number) => ({ p: at(cx, cy, 0), s: (h * unit(0)) / 2.28 });
+  const otherAt = (step: number, k: number, n: number) => { const r = OTHERS[step]!; return cardAt(OTHERS_CX + (k - (n - 1) / 2) * r.gap, r.cy, r.h); };
 
   function build(info: ChampInfo) {
     dispose();
@@ -46,7 +81,7 @@ export function createChampion(o: {
     flag = taigyoBata(name);
     // 旗は札の後ろで暗くなりがちなので、自己発光を加えて名前の文字面を明るく保つ
     flag.traverse((o3: any) => { const m = o3.material; if (m && m.map && 'emissive' in m) { m.emissiveMap = m.map; m.emissive.setScalar(0.55); m.needsUpdate = true; } });
-    flag.position.set(0, 2.4, -1.8); flag.visible = false; root.add(flag);
+    measure(flag); flag.visible = false; root.add(flag);
     small = taigyoBata(name, 1.6, 1.1); small.visible = false;
     house = lighthouse();
     // 灯台: 実写テクスチャ（錆びた塗装）が乗って暗い赤茶に見えるため、白・赤の塗装面だけテクスチャ乗算を外して白×赤の帯に戻す（法線は残して質感は保つ）
@@ -58,12 +93,14 @@ export function createChampion(o: {
         if (c.r > 0.75 && c.g > 0.7) { m.map = null; m.color.setRGB(0.92, 0.9, 0.86); m.emissive.setScalar(0.12); m.needsUpdate = true; }
         else if (c.r > 0.35 && c.g < 0.1) { m.map = null; m.color.setHex(0xc8102e); m.emissive.setHex(0x330508); m.needsUpdate = true; }
       });
-    }); house.position.set(-5.4, -2.0, -1.2); house.scale.setScalar(1.0); house.visible = false; root.add(house);
-    board = signboard('宏大杯'); board.position.set(0, 5, 2.6); board.visible = false; root.add(board);
-    boat = fishingBoat(); boat.userData.setPlateText('宏大杯'); boat.visible = false; { const bb = new THREE.Box3().setFromObject(boat); bw = bb.max.x - bb.min.x || 3.5; } root.add(boat); boat.userData.attachFlag(small);
+    }); measure(house, house.userData.beam); house.visible = false; root.add(house);
+    board = signboard('宏大杯'); measure(board); board.visible = false; root.add(board);
+    boat = fishingBoat(); boat.userData.setPlateText('宏大杯'); boat.visible = false; root.add(boat); boat.userData.attachFlag(small);
     // 漁船は暗く沈みやすいので、材質の自己発光を足して船体の色・船名を遠目でも読めるようにする（造形ファイルは変えない）
-    boat.traverse((o3: any) => { const ms = Array.isArray(o3.material) ? o3.material : o3.material ? [o3.material] : []; ms.forEach((m: any) => { if (m && 'emissive' in m && m.map) { m.emissiveMap = m.map; m.emissive.setScalar(0.12); m.needsUpdate = true; } else if (m && 'emissive' in m && m.color) { m.emissive.copy(m.color).multiplyScalar(0.1); } }); }); small.position.set(0.82, 0.35, 0);
-    dock = quay(); dock.visible = false; root.add(dock); { const bb = new THREE.Box3().setFromObject(dock); dock.position.set(-(bb.max.x + bb.min.x) / 2, -1.2 - bb.max.y, 2.2); }
+    boat.traverse((o3: any) => { const ms = Array.isArray(o3.material) ? o3.material : o3.material ? [o3.material] : []; ms.forEach((m: any) => { if (m && 'emissive' in m && m.map) { m.emissiveMap = m.map; m.emissive.setScalar(0.12); m.needsUpdate = true; } else if (m && 'emissive' in m && m.color) { m.emissive.copy(m.color).multiplyScalar(0.1); } }); }); small.position.set(0.82, 0.35, 0); measure(boat);
+    dock = quay(); measure(dock); dock.visible = false; root.add(dock);
+    { const bb = natural.get(dock)!; dock.position.set(-(bb.max.x + bb.min.x) / 2, at(960, DOCK_TOP, bb.max.z).y - bb.max.y, 0); }
+    o.stage.classList.add('champ-on'); // 上部の見出しは畳む
     band = document.createElement('div');
     band.style.cssText = 'position:absolute;left:0;right:0;bottom:0;height:6.5cqw;background:#f6f3ec;color:#141414;display:none;align-items:center;justify-content:center;font:400 3cqw "Dela Gothic One",sans-serif;border-top:.5cqw solid #c8102e;z-index:11';
     band.style.gap = '2cqw';
@@ -74,36 +111,48 @@ export function createChampion(o: {
   }
   function dispose() {
     kill();
-    root.clear(); flag = small = house = board = boat = dock = null;
+    root.clear(); natural.clear(); o.stage.classList.remove('champ-on'); delete o.stage.dataset.champBoxes;
+    flag = small = house = board = boat = dock = null;
     band?.remove(); white?.remove(); band = white = null;
     beamOn = false; flagWave = false;
   }
 
   /* ---- 静止レイアウト ---- */
-  const set = (r: any, x: number, y: number, z: number, s: number) => { G.killTweensOf([r.root.position, r.root.scale]); r.root.position.set(x, y, z); r.root.scale.setScalar(s); };
+  const set = (r: any, v: { p: THREE.Vector3; s: number }) => {
+    G.killTweensOf([r.root.position, r.root.scale, r.motionGroup.position]);
+    r.motionGroup.position.set(0, 0, 0); // F の「休み」で奥に下げた分は戻す
+    r.root.visible = true; r.root.position.copy(v.p); r.root.scale.setScalar(v.s);
+  };
   function layout(info: ChampInfo, step: number) {
     const rigs = o.rigs();
     const [w, ...rest] = info.order;
-    if (step === 0) {
-      set(rigs[w!], 0, -0.9, 2.2, 1.25);
-      rest.forEach((s, k) => set(rigs[s], 2.4 + k * 1.2, -2.75, 0, 0.5));
-      flag!.visible = true; board!.visible = true; board!.position.set(0, 0.9, 2.6); house!.visible = true;
-      boat!.visible = false; dock!.visible = false; small!.visible = false; band!.style.display = 'none';
-      flag!.position.set(0, 2.4, -1.8); flag!.scale.setScalar(0.75);
-    } else if (step === 1) {
-      set(rigs[w!], 0, 0.9, 2.0, 1.0);
-      rest.forEach((s, k) => set(rigs[s], -3.0 + k * 3.0, -1.9, 1.0, 0.9));
-      flag!.visible = true; flag!.scale.setScalar(0.75); board!.visible = false; house!.visible = true;
-      boat!.visible = false; dock!.visible = false; small!.visible = false; band!.style.display = 'none';
-    } else {
-      rest.forEach((s) => { set(rigs[s], 0, -9, 0, 0.5); });
-      boat!.visible = true; boat!.position.set(0.5, -1.5, -1.2); boat!.scale.setScalar(3.5 / bw);
-      set(rigs[w!], 0.1, -0.15, -0.9, 0.45);
-      flag!.visible = false; small!.visible = true;
-      board!.visible = false; dock!.visible = true; house!.visible = true; band!.style.display = 'flex'; fitNames(band!);
-    }
+    const sail = step >= 2;
+    set(rigs[w!], cardAt(WINNER.cx, WINNER.cy, WINNER.h));
+    rest.forEach((s, k) => { if (sail) rigs[s].root.visible = false; else set(rigs[s], otherAt(step, k, rest.length)); });
+    flag!.visible = board!.visible = !sail;
+    boat!.visible = dock!.visible = small!.visible = sail;
+    house!.visible = true; put(house!, LIGHT[step]!, -1.5); // 光の帯は他の要素の奥を通る
+    if (sail) put(boat!, BOAT); else { put(flag!, FLAG[step]!); put(board!, SIGN); }
+    band!.style.display = sail ? 'flex' : 'none';
+    if (sail) { G.killTweensOf(band!); G.set(band!, { clearProps: 'transform' }); fitNames(band!); }
     flagWave = step < 2 && !o.lite();
     beamOn = true; beamAmp = 0.5;
+    report();
+  }
+  /** 重なりの確認用: 見えている主要要素の画面上の矩形（1920x1080 換算）を書き出す */
+  function report() {
+    o.camera.updateMatrixWorld();
+    const out: Record<string, number[]> = {};
+    const add = (key: string, box: THREE.Box3) => {
+      const pts = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(o.camera));
+      const xs = pts.map((v) => (v.x + 1) * 960), ys = pts.map((v) => (1 - v.y) * 540);
+      out[key] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)].map(Math.round);
+    };
+    root.updateMatrixWorld(true);
+    Object.entries({ flag, sign: board, lighthouse: house, boat }).forEach(([k, v]) => { if (v?.visible) add(k, natural.get(v)!.clone().applyMatrix4(v.matrixWorld)); });
+    o.rigs().forEach((r, i) => { if (r.root.visible) { r.root.updateMatrixWorld(true); add(`card${i}`, new THREE.Box3().setFromObject(r.cardMesh)); } });
+    if (band && band.style.display !== 'none') out.band = [0, Math.round(1080 * (1 - band.offsetHeight / (o.stage.clientHeight || 1))), 1920, 1080];
+    o.stage.dataset.champBoxes = JSON.stringify(out);
   }
   function ranks(info: ChampInfo, step: number) {
     o.setRank(info.order[0]!, 1);
@@ -126,67 +175,76 @@ export function createChampion(o: {
       G.fromTo(white!, { opacity: 1 }, { opacity: 0, duration: 0.25, ease: 'power1.out' });
       const w = rigs[info.order[0]!];
       G.timeline().to(w.motionGroup.position, { y: 0.5, z: 0.4, duration: 0.2, ease: 'power2.out', delay: 0.4 }).to(w.motionGroup.position, { y: 0, z: 0, duration: 0.8, ease: 'bounce.out' });
-      // ② 灯台の光: 3往復
+      const [wi, ...rest] = info.order;
+      const move = (r: any, v: { p: THREE.Vector3; s: number }) => {
+        G.to(r.root.position, { x: v.p.x, y: v.p.y, z: v.p.z, duration: 1.2, ease: 'power2.inOut' });
+        G.to(r.root.scale, { x: v.s, y: v.s, z: v.s, duration: 1.2, ease: 'power2.inOut' });
+      };
+      // ③ 札を定位置へ（優勝者は右の列、他は下段）。灯台が出る前に左の列を空ける
       timers.push(window.setTimeout(() => {
-        house!.visible = true; beamOn = true; beamAmp = 0.9;
+        move(rigs[wi!], cardAt(WINNER.cx, WINNER.cy, WINNER.h));
+        rest.forEach((s, k) => { G.to(rigs[s].motionGroup.position, { z: 0, duration: 0.4 }); move(rigs[s], otherAt(0, k, rest.length)); });
+      }, 1100));
+      // ② 灯台の光
+      timers.push(window.setTimeout(() => {
+        put(house!, LIGHT[0]!, -1.5); house!.visible = true; beamOn = true; beamAmp = 0.9;
         const b = house!.userData.beam as THREE.Object3D;
         house!.userData.setBeamStrength(1);
-        G.fromTo(b.rotation, { z: -0.9 }, { z: 0.9, duration: 0.33, ease: 'sine.inOut', yoyo: true, repeat: 5, onComplete: () => { house!.userData.setBeamStrength(0.4); G.to(b.rotation, { z: 0, duration: 0.4 }); } });
-      }, 1000));
-      // ③ 札が前へ（他は下段へ退く）
-      timers.push(window.setTimeout(() => {
-        const [wi, ...rest] = info.order;
-        const r = rigs[wi!];
-        G.to(r.root.position, { x: 0, y: -0.9, z: 2.2, duration: 1.2, ease: 'power2.inOut' });
-        G.to(r.root.scale, { x: 1.25, y: 1.25, z: 1.25, duration: 1.2, ease: 'power2.inOut' });
-        rest.forEach((s, k) => {
-          G.to(rigs[s].root.position, { x: 2.4 + k * 1.2, y: -2.75, z: 0, duration: 1.2, ease: 'power2.inOut' });
-          G.to(rigs[s].root.scale, { x: 0.5, y: 0.5, z: 0.5, duration: 1.2, ease: 'power2.inOut' });
-        });
-      }, 3000));
-      // ④ 優勝: 黒板が裏返り、看板が降りてくる
+        G.fromTo(b.rotation, { z: -0.9 }, { z: 0.9, duration: 0.33, ease: 'sine.inOut', yoyo: true, repeat: 11, onComplete: () => { house!.userData.setBeamStrength(0.4); G.to(b.rotation, { z: 0, duration: 0.4 }); } });
+      }, 2400));
+      // ④⑤ は、判定直後に画面上部へ出る問題文の帯（7秒）が消えてから出す（看板・大漁旗と重ねない）
       timers.push(window.setTimeout(() => {
         o.flipTag(info.order[0]!);
-        board!.visible = true; board!.position.set(0, 5.2, 2.6);
-        G.to(board!.position, { y: 0.9, duration: 0.7, ease: 'bounce.out' });
-      }, 4500));
-      // ⑤ 大漁旗
+        put(board!, SIGN); board!.visible = true;
+        G.from(board!.position, { y: at(960, -200, 0).y, duration: 0.7, ease: 'bounce.out' });
+      }, 7400));
       timers.push(window.setTimeout(() => {
-        flag!.visible = true; flagWave = true; flag!.scale.setScalar(0.4);
-        G.to(flag!.scale, { x: 0.75, y: 0.75, z: 0.75, duration: 0.9, ease: 'back.out(1.4)' });
-      }, 6000));
+        put(flag!, FLAG[0]!); flag!.visible = true; flagWave = true;
+        G.from(flag!.scale, { x: 0.01, y: 0.01, z: 0.01, duration: 0.9, ease: 'power2.out' });
+        G.from(flag!.position, { x: at(830, 488, 0).x, y: at(830, 488, 0).y, duration: 0.9, ease: 'power2.out' });
+      }, 8400));
+      settled = G.delayedCall(10, report); // 動きが終わったあと
     },
     playStep(info, step) {
       on = true;
       if (!flag) { build(info); layout(info, step - 1); }
       const rigs = o.rigs();
       const [w, ...rest] = info.order;
+      o.setRank(w!, 1);
       if (o.lite()) { ranks(info, step); layout(info, step); return; }
+      delete o.stage.dataset.champBoxes;
+      const tween = (obj: THREE.Object3D, rect: Rect, duration: number, z = 0) => {
+        const f = fit(obj, rect, z);
+        G.to(obj.position, { x: f.p.x, y: f.p.y, z: f.p.z, duration, ease: 'power2.inOut' });
+        G.to(obj.scale, { x: f.s, y: f.s, z: f.s, duration, ease: 'power2.inOut' });
+      };
       if (step === 1) {
-        G.to(rigs[w!].root.position, { y: 0.9, z: 2.0, duration: 0.8, ease: 'power2.inOut' });
-        G.to(rigs[w!].root.scale, { x: 1, y: 1, z: 1, duration: 0.8 });
+        // ⑥ 旗が少し縮み、2〜4位の札が大きくなって順位を出す
+        tween(flag!, FLAG[1]!, 0.6);
         rest.forEach((s, k) => {
+          const v = otherAt(1, k, rest.length);
           timers.push(window.setTimeout(() => {
             o.setRank(s, k + 2); o.flipTag(s);
-            G.to(rigs[s].root.position, { x: -3.0 + k * 3.0, y: -1.9, z: 1.0, duration: 0.7, ease: 'back.out(1.4)' });
-            G.to(rigs[s].root.scale, { x: 0.9, y: 0.9, z: 0.9, duration: 0.7, ease: 'back.out(1.4)' });
-          }, 300 + k * 900));
+            G.to(rigs[s].root.position, { x: v.p.x, y: v.p.y, z: v.p.z, duration: 0.7, ease: 'power2.out' });
+            G.to(rigs[s].root.scale, { x: v.s, y: v.s, z: v.s, duration: 0.7, ease: 'power2.out' });
+          }, 700 + k * 900));
         });
-        board!.visible = false;
+        settled = G.delayedCall(4, report); // 動きが終わったあと
       } else {
-        // ⑦ 出航: 手前の岸壁から船が沖へ。大漁旗は船のマストへ
+        // ⑦ 出航: 旗・看板・他の札が引いてから、漁船が沖へ。大漁旗は船のマストへ
         ranks(info, 1);
-        dock!.visible = true; boat!.visible = true; small!.visible = true;
-        boat!.position.set(0.5, -3.1, 2.4); boat!.scale.setScalar(5.6 / bw);
-        G.to(boat!.position, { x: 0.5, y: -1.5, z: -1.2, duration: 3.2, ease: 'power1.inOut' });
-        G.to(boat!.scale, { x: 3.5 / bw, y: 3.5 / bw, z: 3.5 / bw, duration: 3.2, ease: 'power1.inOut' });
-        const r = rigs[w!];
-        G.to(r.root.position, { x: 0.1, y: -0.15, z: -0.9, duration: 3.2, ease: 'power1.inOut' });
-        G.to(r.root.scale, { x: 0.45, y: 0.45, z: 0.45, duration: 3.2, ease: 'power1.inOut' });
-        rest.forEach((s) => G.to(rigs[s].root.position, { y: -9, duration: 2.2, ease: 'power2.in', delay: 0.2 }));
-        G.to(flag!.scale, { x: 0.12, y: 0.12, z: 0.12, duration: 1.8, ease: 'power2.in', onComplete: () => { flag!.visible = false; small!.visible = true; } });
-        board!.visible = false;
+        rest.forEach((s) => G.to(rigs[s].root.position, { y: -9, duration: 0.6, ease: 'power2.in' }));
+        G.to(flag!.scale, { x: 0.01, y: 0.01, z: 0.01, duration: 0.6, ease: 'power2.in' });
+        G.to(board!.position, { y: at(960, -200, 0).y, duration: 0.6, ease: 'power2.in' });
+        tween(house!, LIGHT[2]!, 0.6, -1.5);
+        timers.push(window.setTimeout(() => {
+          rest.forEach((s) => { rigs[s].root.visible = false; });
+          flag!.visible = false; board!.visible = false;
+          dock!.visible = true; boat!.visible = true; small!.visible = true;
+          put(boat!, BOAT_START); tween(boat!, BOAT, 2.6);
+        }, 700));
         timers.push(window.setTimeout(() => { band!.style.display = 'flex'; fitNames(band!); G.fromTo(band!, { yPercent: 100 }, { yPercent: 0, duration: 0.5, ease: 'power2.out' }); }, 3200));
+        settled = G.delayedCall(5, report); // 動きが終わったあと
       }
     },
     clear() { on = false; dispose(); },

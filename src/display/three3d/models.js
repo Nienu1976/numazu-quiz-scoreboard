@@ -315,27 +315,16 @@
     deck.receiveShadow = true;
     stageGroup.add(deck);
 
-    // 札を支える上下2本の横木レール（沼津港の競り札掛け風）
-    const railMat = new THREE.MeshToonMaterial({ color: 0x162947, gradientMap: toonMap });
-    const railEdgeMat = new THREE.LineBasicMaterial({ color: 0x060f1d });
-    const railGeo = new THREE.BoxGeometry(13.2, 0.18, 0.24);
-    const railEdgeGeo = new THREE.EdgesGeometry(railGeo);
-
-    [0.85, -2.05].forEach((ry) => {
-      const rail = new THREE.Mesh(railGeo, railMat);
-      rail.position.set(0, ry, -0.22);
-      rail.receiveShadow = true;
-      rail.add(new THREE.LineSegments(railEdgeGeo, railEdgeMat));
-      stageGroup.add(rail);
-    });
+    // 画面を横切る横木は置かない（札の無い所で横線に見えるため撤去。2026-12-23）
+    const edgeMat = new THREE.LineBasicMaterial({ color: 0x060f1d });
 
     // 左右の港湾支柱（鉄骨フレーム）
     const pillarMat = new THREE.MeshToonMaterial({ color: 0x13233d, gradientMap: toonMap });
-    const pillarGeo = new THREE.BoxGeometry(0.28, 7.6, 0.34);
+    const pillarGeo = new THREE.BoxGeometry(0.28, 9, 0.34); // 上端が画面内に出ない長さ
     [-6.45, 6.45].forEach((px) => {
       const pillar = new THREE.Mesh(pillarGeo, pillarMat);
       pillar.position.set(px, -0.2, -0.25);
-      pillar.add(new THREE.LineSegments(new THREE.EdgesGeometry(pillarGeo), railEdgeMat));
+      pillar.add(new THREE.LineSegments(new THREE.EdgesGeometry(pillarGeo), edgeMat));
       stageGroup.add(pillar);
     });
 
