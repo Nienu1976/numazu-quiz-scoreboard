@@ -12,10 +12,20 @@
   </div>
   <div id="entry-pane"><form id="f" novalidate autocomplete="on">
     <div id="form-err" class="notice bad" role="alert" hidden></div>
-    <div class="row"><label class="l" for="realName">氏名（本名）<span class="req">必須</span></label><div class="hint">運営のみが確認します。公開されません。</div><input type="text" id="realName" name="realName" autocomplete="name" maxlength="40" required><div class="err" data-for="realName"></div></div>
+    <div class="row"><div class="l">本名<span class="req">必須</span></div><div class="hint">運営が確認します。下の2つのチェックで本名を選ばない限り、公開されません。</div>
+      <div class="pair">
+        <div><label class="sub-l" for="familyName">名字</label><input type="text" id="familyName" name="familyName" autocomplete="family-name" maxlength="12" required><div class="err" data-for="familyName"></div></div>
+        <div><label class="sub-l" for="givenName">名前</label><input type="text" id="givenName" name="givenName" autocomplete="given-name" maxlength="12" required><div class="err" data-for="givenName"></div></div>
+      </div></div>
     <div class="row"><label class="l" for="kana">ふりがな<span class="req">必須</span></label><div class="hint">ひらがなで入力してください。</div><input type="text" id="kana" name="kana" maxlength="60" required><div class="err" data-for="kana"></div></div>
-    <div class="row"><label class="l" for="displayName">表示名（ハンドルネーム）<span class="req">必須</span></label><div class="hint">会場の画面と参加者リストに表示される名前です。本名でなくても構いません（20文字まで）。</div><input type="text" id="displayName" name="displayName" maxlength="20" required><div class="err" data-for="displayName"></div></div>
-    <div class="row"><label class="l" for="ki">所属<span class="req">必須</span></label><div class="hint">所属機関・学年を入力（例：○○高2年／○○大3年／社会人）。参加者リストに表示名と並んで公開されます。</div><input type="text" id="ki" name="ki" maxlength="30" required><div class="err" data-for="ki"></div></div>
+    <div class="row"><div class="l">当日使用する名前<span class="req">必須</span></div><div class="hint">会場の得点表示に出る名前です。</div>
+      <label class="check"><input type="checkbox" id="useRealName"><span>本名を使う（名字と名前の2行で表示）</span></label>
+      <div id="handle-box"><label class="sub-l" for="displayName">ハンドルネーム（20文字まで）</label><input type="text" id="displayName" name="displayName" maxlength="20" required><div class="err" data-for="displayName"></div></div></div>
+    <div class="row"><div class="l">エントリーリストに表示する名前<span class="req">必須</span></div><div class="hint">このサイトで公開される参加者リストに出る名前です。</div>
+      <label class="check"><input type="checkbox" id="listSameAsEvent"><span>当日使用する名前と同じ</span></label>
+      <div id="list-warn" class="warn-line" hidden>本名が参加者リストで公開されます。</div>
+      <div id="list-box"><label class="sub-l" for="listName">リストに表示する名前（20文字まで）</label><input type="text" id="listName" name="listName" maxlength="20" required><div class="err" data-for="listName"></div></div></div>
+    <div class="row"><label class="l" for="ki">所属<span class="req">必須</span></label><div class="hint">所属機関・学年を入力（例：○○高2年／○○大3年／社会人）。参加者リストに名前と並んで公開されます。</div><input type="text" id="ki" name="ki" maxlength="30" required><div class="err" data-for="ki"></div></div>
     <div class="row"><label class="l" for="contact">メールアドレス<span class="req">必須</span></label><div class="hint">運営からの連絡とキャンセルの本人確認にのみ使います。公開されません。</div><input type="email" id="contact" name="contact" autocomplete="email" maxlength="100" required><div class="err" data-for="contact"></div></div>
     <div class="hp" aria-hidden="true"><label>この欄は空のままにしてください<input type="text" name="website" id="website" tabindex="-1" autocomplete="off"></label></div>
     <div class="row"><div class="l">個人情報の取り扱い</div><div class="privacy" id="privacy"></div>

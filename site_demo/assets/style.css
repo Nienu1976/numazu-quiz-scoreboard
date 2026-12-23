@@ -73,6 +73,9 @@ section>.wrap>h2::before{content:"";width:10px;height:28px;background:var(--aka)
 form .row{margin-bottom:22px}
 label.l{display:block;font-weight:700;margin-bottom:4px}
 .req{background:var(--aka);color:#fff;font-size:12px;padding:0 6px;margin-left:8px;vertical-align:1px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}
+.sub-l{display:block;font-size:13px;font-weight:700;margin-top:8px}
+.warn-line{color:var(--aka);font-weight:700;font-size:14px;margin-top:6px}
 .hint{font-size:13px;color:#444;margin:2px 0 6px;line-height:1.5}
 input[type=text],input[type=email],input[type=tel],select{width:100%;font:inherit;padding:11px 12px;border:3px solid var(--ink);background:var(--shiro);color:var(--ink)}
 input:focus,select:focus,button:focus-visible,a:focus-visible{outline:4px solid var(--aka);outline-offset:2px}
@@ -91,10 +94,12 @@ input:focus,select:focus,button:focus-visible,a:focus-visible{outline:4px solid 
 
 /* 参加者リスト（名簿札） */
 .board{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin:0;padding:0;list-style:none}
-.board li{background:var(--shiro);border:3px solid var(--ink);display:grid;grid-template-columns:62px 1fr;min-height:62px}
+.board li{background:var(--shiro);border:3px solid var(--ink);display:grid;grid-template-columns:62px minmax(0,1fr);min-height:92px}
 .board .no{background:var(--ai);color:var(--shiro);display:grid;place-items:center;font-size:22px}
 .board .who{padding:8px 12px;line-height:1.35;display:flex;flex-direction:column;justify-content:center;overflow-wrap:anywhere}
-.board .who b{font-size:17px}
+.board .who b{font-size:19px;line-height:1.3}
+.board .who b span{display:block;white-space:nowrap;overflow:hidden}
+.board .who b.wrap span{white-space:normal;overflow:visible}
 .board .who small{color:#555;font-weight:700}
 .empty{padding:28px;border:3px dashed var(--ink);text-align:center;font-weight:700}
 
@@ -110,7 +115,7 @@ table.adm-t{width:100%;border-collapse:collapse;font-size:14px;line-height:1.45;
 .adm-t th{background:var(--ai);color:var(--shiro);text-align:left;padding:8px 10px;white-space:nowrap}
 .adm-t td{padding:8px 10px;border-bottom:1px solid var(--kinari2);vertical-align:top;overflow-wrap:anywhere}
 .adm-t tr.cancelled td{color:#777;background:#ece6d6;text-decoration:line-through}
-.adm-t td.act{white-space:nowrap}
+.adm-t td.act,.adm-t td.num{white-space:nowrap}
 .sm{font:700 13px inherit;font-family:inherit;border:2px solid var(--ink);background:var(--shiro);padding:3px 10px;cursor:pointer;color:var(--ink)}
 .sm:hover{background:var(--ink);color:var(--shiro)}.sm.warn{border-color:var(--aka);color:var(--aka)}.sm.warn:hover{background:var(--aka);color:#fff}
 dialog{border:4px solid var(--ink);padding:0;background:var(--kinari);max-width:560px;width:calc(100% - 24px)}

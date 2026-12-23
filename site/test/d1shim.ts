@@ -7,16 +7,17 @@ import type { Env } from '../lib/types';
 
 const MIG = fileURLToPath(new URL('../migrations/', import.meta.url));
 
-export function makeDb(): D1Database {
+export function makeDb(upTo = '9999'): D1Database {
   const db = new DatabaseSync(':memory:');
-  for (const f of readdirSync(MIG).filter((f) => f.endsWith('.sql')).sort()) db.exec(readFileSync(MIG + f, 'utf8'));
+  for (const f of readdirSync(MIG).filter((f) => f.endsWith('.sql') && f.slice(0, 4) <= upTo).sort()) db.exec(readFileSync(MIG + f, 'utf8'));
   const stmt = (sql: string, args: unknown[] = []) => ({
     bind: (...a: unknown[]) => stmt(sql, a),
     async run() { const r = db.prepare(sql).run(...(args as never[])); return { success: true, meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; },
     async first() { return (db.prepare(sql).get(...(args as never[])) as unknown) ?? null; },
     async all() { return { results: db.prepare(sql).all(...(args as never[])) as unknown[], success: true }; },
   });
-  return { prepare: (sql: string) => stmt(sql) } as unknown as D1Database;
+  const exec = async (sql: string) => { db.exec(sql); };
+  return { prepare: (sql: string) => stmt(sql), exec } as unknown as D1Database;
 }
 export const makeEnv = (extra: Partial<Env> = {}): Env => ({ DB: makeDb(), ...extra });
 
@@ -26,5 +27,5 @@ export const post = (body: unknown, headers: Record<string, string> = {}) =>
 let n = 0;
 export const person = (o: Record<string, unknown> = {}) => {
   n++;
-  return { realName: `山田太郎${n}`, displayName: `カツオ${n}`, ki: '第50期', kana: 'やまだたろう', contact: `t${n}@example.com`, consent: true, ...o };
+  return { familyName: '山田', givenName: `太郎${n}`, useRealName: false, displayName: `カツオ${n}`, listSameAsEvent: true, ki: '第50期', kana: 'やまだたろう', contact: `t${n}@example.com`, consent: true, ...o };
 };

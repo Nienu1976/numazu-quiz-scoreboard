@@ -1,12 +1,15 @@
 import type { Env, EntryRow, Status } from './types';
 import { siteConfig, entryState, publicConfig } from './config';
-import { validateEntry, dedupeKey, clean, normEmail } from './validate';
+import { validateEntry, dedupeKey, clean, normEmail, eventLines, listName } from './validate';
 import { verifyTurnstile } from './turnstile';
 import { toCsv } from './csv';
 import { scheduleSync, type WaitUntil } from './sheetsync';
 import { json, err, receiptNo, parseReceipt } from './respond';
 
 const MAX_BODY = 8 * 1024;
+/** 0005 未適用の DB（デプロイ後、本番への適用までの間）。読み出しは旧列で動かし、書き込みは断る */
+const isOldSchema = (e: unknown) => /no such column|has no column named/i.test(String((e as Error)?.message ?? e));
+const preparing = () => err(503, 'preparing', 'システム更新中です。しばらくしてからもう一度お試しください');
 const isUnique = (e: unknown) => /UNIQUE constraint failed/i.test(String((e as Error)?.message ?? e));
 
 async function counts(env: Env): Promise<{ confirmed: number; waitlist: number }> {
@@ -23,15 +26,31 @@ export async function getConfig(env: Env, now = new Date()): Promise<Response> {
   return json(publicConfig(siteConfig, env, entryState(siteConfig, now, c.confirmed), c.confirmed, c.waitlist));
 }
 
-/** 公開リスト。SQL で列を表示名・所属に限定し、本名・ふりがな・連絡先は読み出さない */
+type PublicRow = { id: number; display_name: string; ki: string; family_name?: string; given_name?: string; use_real_name?: number };
+
+/**
+ * 公開リスト。「リストに表示する名前」と所属だけを返す。ふりがな・連絡先は読み出さず、
+ * 名字・名前は「当日本名を使う」かつ「リストも当日名と同じ」人の分だけ読む
+ */
 export async function listPublic(env: Env): Promise<Response> {
-  const { results } = await env.DB.prepare(`SELECT id, display_name, ki FROM entries WHERE status = 'confirmed' ORDER BY id`).all<{ id: number; display_name: string; ki: string }>();
+  const q = (cols: string) => env.DB.prepare(`SELECT ${cols} FROM entries WHERE status = 'confirmed' ORDER BY id`).all<PublicRow>();
+  let results: PublicRow[];
+  try {
+    ({ results } = await q(`id, ki,
+      CASE WHEN list_same_as_event = 1 THEN display_name ELSE list_name END AS display_name,
+      CASE WHEN list_same_as_event = 1 THEN use_real_name ELSE 0 END AS use_real_name,
+      CASE WHEN list_same_as_event = 1 AND use_real_name = 1 THEN family_name ELSE '' END AS family_name,
+      CASE WHEN list_same_as_event = 1 AND use_real_name = 1 THEN given_name ELSE '' END AS given_name`));
+  } catch (e) {
+    if (!isOldSchema(e)) throw e;
+    ({ results } = await q('id, display_name, ki'));
+  }
   const c = await counts(env);
   return json({
     capacity: siteConfig.entry.capacity,
     confirmed: c.confirmed,
     waitlist: c.waitlist,
-    entries: results.map((r) => ({ no: receiptNo(r.id), displayName: r.display_name, ki: r.ki })),
+    entries: results.map((r) => ({ no: receiptNo(r.id), ...eventLines(r), ki: r.ki })),
   });
 }
 
@@ -45,7 +64,7 @@ export async function postEntry(request: Request, env: Env, now = new Date(), wu
   catch { return err(400, 'bad_json', '送信内容を読み取れませんでした'); }
 
   // honeypot: 人間には見えない欄。埋まっていたらボットとみなし、成功を装って何も保存しない
-  if (clean(body.website) !== '') return json({ ok: true, receiptNo: 'E0000', status: 'confirmed', displayName: clean(body.displayName) }, 201);
+  if (clean(body.website) !== '') return json({ ok: true, receiptNo: 'E0000', status: 'confirmed', displayName: clean(body.listName) || clean(body.displayName) }, 201);
 
   const c = await counts(env);
   const state = entryState(siteConfig, now, c.confirmed);
@@ -56,23 +75,25 @@ export async function postEntry(request: Request, env: Env, now = new Date(), wu
   if (body.consent !== true) return err(422, 'invalid', '個人情報の取り扱いへの同意が必要です', { fields: { consent: '同意にチェックしてください' } });
   if (!(await verifyTurnstile(env, body.turnstileToken, request.headers.get('CF-Connecting-IP')))) return err(403, 'turnstile', 'ボット確認に失敗しました。もう一度お試しください');
 
-  const { realName, displayName, ki, kana, contact } = v.value;
+  const x = v.value;
+  const { realName, displayName, ki, kana, contact } = x;
   const iso = now.toISOString();
   const cap = siteConfig.entry.capacity;
   try {
     // 定員判定と挿入を1文で行い、同時送信でも定員を超えて confirmed にならない
     const res = await env.DB.prepare(
-      `INSERT INTO entries (real_name, display_name, ki, kana, contact, dedupe_key, status, created_at, updated_at)
-       SELECT ?, ?, ?, ?, ?, ?,
+      `INSERT INTO entries (real_name, display_name, ki, kana, contact, dedupe_key, family_name, given_name, use_real_name, list_same_as_event, list_name, status, created_at, updated_at)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
               CASE WHEN (SELECT COUNT(*) FROM entries WHERE status = 'confirmed') < ? THEN 'confirmed' ELSE 'waitlist' END, ?, ?
        WHERE (? = 'waitlist' OR (SELECT COUNT(*) FROM entries WHERE status = 'confirmed') < ?)`,
-    ).bind(realName, displayName, ki, kana, contact, dedupeKey(realName, kana), cap, iso, iso, siteConfig.entry.overflow, cap).run();
+    ).bind(realName, displayName, ki, kana, contact, dedupeKey(realName, kana), x.familyName, x.givenName, x.useRealName ? 1 : 0, x.listSameAsEvent ? 1 : 0, x.listName, cap, iso, iso, siteConfig.entry.overflow, cap).run();
     if (!res.meta.changes) return err(403, 'full', '定員に達したため受付を締め切りました');
     const id = res.meta.last_row_id as number;
     const row = await env.DB.prepare(`SELECT status FROM entries WHERE id = ?`).bind(id).first<{ status: Status }>();
     await scheduleSync(env, wu, now);
-    return json({ ok: true, receiptNo: receiptNo(id), status: row?.status ?? 'confirmed', displayName }, 201);
+    return json({ ok: true, receiptNo: receiptNo(id), status: row?.status ?? 'confirmed', displayName: x.listSameAsEvent ? displayName : x.listName }, 201);
   } catch (e) {
+    if (isOldSchema(e)) return preparing();
     if (isUnique(e)) return err(409, 'duplicate', '同じ氏名・ふりがなの方がすでにエントリー済みです。心当たりがない場合は運営へご連絡ください');
     throw e;
   }
@@ -103,14 +124,20 @@ export async function cancelEntry(request: Request, env: Env, now = new Date(), 
 
 // ---------- 管理 API（呼び出し側で requireAccess 済み） ----------
 
-const ADMIN_COLS = 'id, real_name, display_name, ki, kana, contact, status, created_at, updated_at';
-const adminView = (r: EntryRow) => ({
-  id: r.id, receiptNo: receiptNo(r.id), realName: r.real_name, displayName: r.display_name, ki: r.ki,
-  kana: r.kana, contact: r.contact, status: r.status, createdAt: r.created_at, updatedAt: r.updated_at,
-});
+// 管理系は SELECT * にして、0005 未適用でも読めるようにする（dedupe_key は adminView で落とす）
+function adminView(r: EntryRow) {
+  const ev = eventLines(r);
+  return {
+    id: r.id, receiptNo: receiptNo(r.id), realName: r.real_name,
+    familyName: r.family_name ?? r.real_name, givenName: r.given_name ?? '', useRealName: !!r.use_real_name,
+    displayName: r.display_name, displayName1: ev.displayName, displayName2: ev.displayName2,
+    listSameAsEvent: r.list_same_as_event !== 0, listName: listName(r), ki: r.ki,
+    kana: r.kana, contact: r.contact, status: r.status, createdAt: r.created_at, updatedAt: r.updated_at,
+  };
+}
 
 export async function adminList(env: Env): Promise<Response> {
-  const { results } = await env.DB.prepare(`SELECT ${ADMIN_COLS} FROM entries ORDER BY id`).all<EntryRow>();
+  const { results } = await env.DB.prepare(`SELECT * FROM entries ORDER BY id`).all<EntryRow>();
   const c = await counts(env);
   return json({ capacity: siteConfig.entry.capacity, ...c, entries: results.map(adminView) });
 }
@@ -129,32 +156,32 @@ export async function adminPatch(env: Env, idStr: string, request: Request, now 
   if (id === null) return err(400, 'bad_id', 'IDが不正です');
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return err(400, 'bad_json', '送信内容を読み取れませんでした'); }
-  const cur = await env.DB.prepare(`SELECT ${ADMIN_COLS} FROM entries WHERE id = ?`).bind(id).first<EntryRow>();
+  const cur = await env.DB.prepare(`SELECT * FROM entries WHERE id = ?`).bind(id).first<EntryRow>();
   if (!cur) return err(404, 'not_found', '該当するエントリーがありません');
 
-  const merged = {
-    realName: 'realName' in body ? body.realName : cur.real_name,
-    displayName: 'displayName' in body ? body.displayName : cur.display_name,
-    ki: 'ki' in body ? body.ki : cur.ki,
-    kana: 'kana' in body ? body.kana : cur.kana,
-    contact: 'contact' in body ? body.contact : cur.contact,
-  };
-  const v = validateEntry(merged);
+  const view = adminView(cur);
+  const merged: Record<string, unknown> = Object.fromEntries(
+    (['familyName', 'givenName', 'useRealName', 'displayName', 'listSameAsEvent', 'listName', 'ki', 'kana', 'contact'] as const)
+      .map((k) => [k, k in body ? body[k] : view[k]]));
+  // 名前が分割できなかった旧データは、氏名を書き換えない限り名前なしのまま保存できる（状態の変更などを妨げない）
+  const v = validateEntry(merged, { allowNoGiven: view.givenName === '' && clean(merged.familyName) === view.familyName });
   if (!v.ok) return err(422, 'invalid', '入力内容を確認してください', { fields: v.errors });
   const status = (body.status ?? cur.status) as Status;
   if (!['confirmed', 'waitlist', 'cancelled'].includes(status)) return err(422, 'invalid', '状態が不正です');
 
+  const x = v.value;
   try {
     await env.DB.prepare(
-      `UPDATE entries SET real_name=?, display_name=?, ki=?, kana=?, contact=?, dedupe_key=?, status=?, updated_at=? WHERE id=?`,
-    ).bind(v.value.realName, v.value.displayName, v.value.ki, v.value.kana, v.value.contact,
-      dedupeKey(v.value.realName, v.value.kana), status, now.toISOString(), id).run();
+      `UPDATE entries SET real_name=?, display_name=?, ki=?, kana=?, contact=?, dedupe_key=?, family_name=?, given_name=?, use_real_name=?, list_same_as_event=?, list_name=?, status=?, updated_at=? WHERE id=?`,
+    ).bind(x.realName, x.displayName, x.ki, x.kana, x.contact, dedupeKey(x.realName, x.kana),
+      x.familyName, x.givenName, x.useRealName ? 1 : 0, x.listSameAsEvent ? 1 : 0, x.listName, status, now.toISOString(), id).run();
   } catch (e) {
+    if (isOldSchema(e)) return preparing();
     if (isUnique(e)) return err(409, 'duplicate', '同じ氏名・ふりがなの有効なエントリーがすでにあります');
     throw e;
   }
   if (cur.status === 'confirmed' && status !== 'confirmed') await promoteWaitlist(env, now);
-  const row = await env.DB.prepare(`SELECT ${ADMIN_COLS} FROM entries WHERE id = ?`).bind(id).first<EntryRow>();
+  const row = await env.DB.prepare(`SELECT * FROM entries WHERE id = ?`).bind(id).first<EntryRow>();
   await scheduleSync(env, wu, now);
   return json({ ok: true, entry: adminView(row!) });
 }
@@ -175,8 +202,8 @@ export async function adminCancel(env: Env, idStr: string, now = new Date(), wu?
 export async function adminCsv(env: Env, url: URL): Promise<Response> {
   const statuses = url.searchParams.get('include') === 'waitlist' ? `('confirmed','waitlist')` : `('confirmed')`;
   const { results } = await env.DB.prepare(
-    `SELECT real_name, display_name, ki, kana, contact FROM entries WHERE status IN ${statuses} ORDER BY CASE status WHEN 'confirmed' THEN 0 ELSE 1 END, id`,
-  ).all<Pick<EntryRow, 'real_name' | 'display_name' | 'ki' | 'kana' | 'contact'>>();
+    `SELECT * FROM entries WHERE status IN ${statuses} ORDER BY CASE status WHEN 'confirmed' THEN 0 ELSE 1 END, id`,
+  ).all<EntryRow>();
   return new Response(toCsv(results), {
     headers: {
       'content-type': 'text/csv; charset=utf-8',

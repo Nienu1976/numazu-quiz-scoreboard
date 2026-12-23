@@ -14,6 +14,8 @@ export type Status = 'confirmed' | 'waitlist' | 'cancelled';
 export interface EntryRow {
   id: number; real_name: string; display_name: string; ki: string; kana: string; contact: string;
   status: Status; created_at: string; updated_at: string;
+  // 0005 で追加。未適用の本番DBでは undefined
+  family_name?: string; given_name?: string; use_real_name?: number; list_same_as_event?: number; list_name?: string;
 }
 export interface SiteConfig {
   event: { name: string; subtitle: string; dateISO: string; dateLabel: string;

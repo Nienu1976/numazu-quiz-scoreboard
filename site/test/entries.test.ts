@@ -15,14 +15,14 @@ const send = async (env: ReturnType<typeof makeEnv>, p = person(), now?: Date) =
 describe('公開API: 個人情報を返さない', () => {
   it('一覧は表示名・卒業期・受付番号のみ。本名/ふりがな/連絡先は文字列としても含まれない', async () => {
     const env = makeEnv();
-    const ps = [person({ realName: '秘密の本名A', kana: 'ひみつのかなあ', contact: 'secretA@example.com' }), person({ realName: '秘密の本名B', kana: 'ひみつのかない', contact: 'secretB@example.com' })];
+    const ps = [person({ familyName: '秘密の本名', givenName: 'A', kana: 'ひみつのかなあ', contact: 'secretA@example.com' }), person({ familyName: '秘密の本名', givenName: 'B', kana: 'ひみつのかない', contact: 'secretB@example.com' })];
     for (const p of ps) expect((await send(env, p)).status).toBe(201);
     const res = await listPublic(env);
     const text = await res.text();
     const data = JSON.parse(text);
     expect(Object.keys(data).sort()).toEqual(['capacity', 'confirmed', 'entries', 'waitlist']);
-    for (const e of data.entries) expect(Object.keys(e).sort()).toEqual(['displayName', 'ki', 'no']);
-    for (const s of ['秘密の本名', 'ひみつのかな', 'secretA', 'secretB', 'realName', 'contact', 'kana']) expect(text).not.toContain(s);
+    for (const e of data.entries) expect(Object.keys(e).sort()).toEqual(['displayName', 'displayName2', 'ki', 'no']);
+    for (const s of ['秘密の本名', 'ひみつのかな', 'secretA', 'secretB', 'realName', 'familyName', 'givenName', 'contact', 'kana']) expect(text).not.toContain(s);
     expect(data.entries[0].displayName).toBe(ps[0].displayName);
   });
   it('キャンセル待ち・取消の人は公開リストに出ない（人数のみ）', async () => {
@@ -34,7 +34,7 @@ describe('公開API: 個人情報を返さない', () => {
   });
   it('POST応答・設定APIにも個人情報は含まれない', async () => {
     const env = makeEnv();
-    const r = await send(env, person({ realName: '秘密の本名', contact: 'x@example.com' }));
+    const r = await send(env, person({ familyName: '秘密の本名', contact: 'x@example.com' }));
     expect(JSON.stringify(r.body)).not.toMatch(/秘密の本名|x@example/);
     expect(await (await getConfig(env)).text()).not.toMatch(/秘密の本名|x@example|TURNSTILE_SECRET/);
   });
@@ -88,23 +88,24 @@ describe('受付期間', () => {
 describe('重複・入力検証・ボット対策', () => {
   it('本名＋ふりがなが同じなら 409（全角半角・空白・カタカナの表記ゆれも同一視。所属が違っても重複）', async () => {
     const env = makeEnv();
-    expect((await send(env, person({ realName: '山田 太郎', kana: 'やまだ たろう', ki: '第50期' }))).status).toBe(201);
-    const r = await send(env, person({ realName: '山田　太郎', kana: 'ヤマダタロウ', ki: '会社員' }));
+    expect((await send(env, person({ familyName: '山田', givenName: '太郎', kana: 'やまだ たろう', ki: '第50期' }))).status).toBe(201);
+    const r = await send(env, person({ familyName: '山 田', givenName: '太郎', kana: 'ヤマダタロウ', ki: '会社員' }));
     expect(r.status).toBe(409); expect(r.body.error).toBe('duplicate');
   });
   it('ふりがなが違えば同姓同名でも別人。取消後は同じ人が再エントリーできる', async () => {
     const env = makeEnv();
-    const a = await send(env, person({ realName: '田中一郎', kana: 'たなかいちろう' }));
-    expect((await send(env, person({ realName: '田中一郎', kana: 'たなかかずお' }))).status).toBe(201);
+    const a = await send(env, person({ familyName: '田中', givenName: '一郎', kana: 'たなかいちろう' }));
+    expect((await send(env, person({ familyName: '田中', givenName: '一郎', kana: 'たなかかずお' }))).status).toBe(201);
     await adminCancel(env, a.body.receiptNo);
-    expect((await send(env, person({ realName: '田中一郎', kana: 'たなかいちろう' }))).status).toBe(201);
+    expect((await send(env, person({ familyName: '田中', givenName: '一郎', kana: 'たなかいちろう' }))).status).toBe(201);
   });
   it('電話番号だけの連絡先は不可（メールのみ）', async () => {
     expect((await send(makeEnv(), person({ contact: '090-1234-5678' }))).body.fields.contact).toBeTruthy();
   });
   it('必須欠落・ふりがな・連絡先形式・同意なしは 422', async () => {
     const env = makeEnv();
-    expect((await send(env, person({ realName: '' }))).body.fields.realName).toBeTruthy();
+    expect((await send(env, person({ familyName: '' }))).body.fields.familyName).toBeTruthy();
+    expect((await send(env, person({ givenName: ' ' }))).body.fields.givenName).toBeTruthy();
     expect((await send(env, person({ kana: 'Yamada' }))).body.fields.kana).toBeTruthy();
     expect((await send(env, person({ contact: 'あいう' }))).body.fields.contact).toBeTruthy();
     expect((await send(env, person({ consent: false }))).body.fields.consent).toBeTruthy();
@@ -135,13 +136,13 @@ describe('重複・入力検証・ボット対策', () => {
 describe('管理API', () => {
   it('一覧は全項目、修正でき、重複する修正は 409', async () => {
     const env = makeEnv();
-    const a = await send(env, person({ realName: '甲', ki: '第1期' }));
-    await send(env, person({ realName: '乙', ki: '第1期' }));
+    const a = await send(env, person({ familyName: '甲', givenName: '子', ki: '第1期' }));
+    await send(env, person({ familyName: '乙', givenName: '郎', ki: '第1期' }));
     const list = await (await adminList(env)).json() as any;
-    expect(list.entries[0]).toMatchObject({ realName: '甲', kana: 'やまだたろう' });
+    expect(list.entries[0]).toMatchObject({ familyName: '甲', kana: 'やまだたろう' });
     const ok = await adminPatch(env, a.body.receiptNo, new Request('https://x.test', { method: 'PATCH', body: JSON.stringify({ displayName: '新表示名' }) }));
     expect((await ok.json() as any).entry.displayName).toBe('新表示名');
-    const dup = await adminPatch(env, a.body.receiptNo, new Request('https://x.test', { method: 'PATCH', body: JSON.stringify({ realName: '乙' }) }));
+    const dup = await adminPatch(env, a.body.receiptNo, new Request('https://x.test', { method: 'PATCH', body: JSON.stringify({ familyName: '乙', givenName: '郎' }) }));
     expect(dup.status).toBe(409);
   });
   it('存在しない番号は 404', async () => {
@@ -153,19 +154,19 @@ describe('CSV 書き出し（操作画面の読込形式）', () => {
   it('ヘッダ・BOM・CRLF で、src/control/csv.ts でそのまま読み戻せる', async () => {
     const env = makeEnv();
     C.capacity = 2;
-    await send(env, person({ realName: '山田 太郎', displayName: 'カツオ,"番長"', ki: '第50期', kana: 'やまだ たろう', contact: 'a@example.com' }));
-    await send(env, person({ realName: '鈴木花子', displayName: 'しおかぜ', ki: '第39期', kana: 'すずき はなこ', contact: 'hanako@example.com' }));
-    await send(env, person({ realName: '待ち人', displayName: 'まち', ki: '第1期' }));
+    await send(env, person({ familyName: '山田', givenName: '太郎', displayName: 'カツオ,"番長"', ki: '第50期', kana: 'やまだ たろう', contact: 'a@example.com' }));
+    await send(env, person({ familyName: '鈴木', givenName: '花子', displayName: 'しおかぜ', ki: '第39期', kana: 'すずき はなこ', contact: 'hanako@example.com' }));
+    await send(env, person({ familyName: '待ち', givenName: '人', displayName: 'まち', ki: '第1期' }));
     const buf = new Uint8Array(await (await adminCsv(env, new URL('https://x.test/api/admin/export.csv'))).arrayBuffer());
     expect([...buf.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]); // UTF-8 BOM（Excel でも文字化けしない）
     const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(buf);
-    expect(text.slice(1).startsWith('氏名,表示名,所属,ふりがな,連絡先\r\n')).toBe(true);
+    expect(text.slice(1).startsWith('氏名,表示名,所属,ふりがな,連絡先,表示名2,リスト表示名\r\n')).toBe(true);
     const players = rowsToPlayers(parseCsv(text));
     expect(players).toHaveLength(2);
-    expect(players[0]).toEqual({ realName: '山田 太郎', displayName: 'カツオ,"番長"', affiliation: '第50期', kana: 'やまだ たろう', contact: 'a@example.com' });
-    expect(players[1].realName).toBe('鈴木花子');
+    expect(players[0]).toMatchObject({ realName: '山田　太郎', displayName: 'カツオ,"番長"', affiliation: '第50期', kana: 'やまだ たろう', contact: 'a@example.com' });
+    expect(players[1].realName).toBe('鈴木　花子');
     const all = rowsToPlayers(parseCsv(await (await adminCsv(env, new URL('https://x.test/?include=waitlist'))).text()));
-    expect(all.map((p) => p.realName)).toEqual(['山田 太郎', '鈴木花子', '待ち人']);
+    expect(all.map((p) => p.realName)).toEqual(['山田　太郎', '鈴木　花子', '待ち　人']);
   });
   it('数式として解釈されうる値は無害化する', async () => {
     const env = makeEnv();

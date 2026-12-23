@@ -7,7 +7,7 @@
  * - このコードに秘密の値は書かない（SYNC_SECRET はスクリプトプロパティに入れる）
  */
 var SHEET_NAME = 'エントリー';
-var HEADER = ['受付番号', '状態', '本名', 'ふりがな', '表示名', '所属', 'メール', '受付日時', '更新日時'];
+var HEADER = ['受付番号', '状態', '本名', 'ふりがな', '表示名', '所属', 'メール', '受付日時', '更新日時', '名字', '名前', '当日本名使用', '表示名2', 'リスト表示名'];
 var STATUS_LABEL = { confirmed: '参加確定', waitlist: 'キャンセル待ち', cancelled: 'キャンセル' };
 
 function jsonOut_(obj) {
@@ -52,7 +52,8 @@ function doPost(e) {
     var rows = data.entries.map(function (x) {
       return [
         safe_(x.receiptNo), STATUS_LABEL[x.status] || safe_(x.status), safe_(x.realName), safe_(x.kana),
-        safe_(x.displayName), safe_(x.ki), safe_(x.contact), jst_(x.createdAt), jst_(x.updatedAt)
+        safe_(x.displayName), safe_(x.ki), safe_(x.contact), jst_(x.createdAt), jst_(x.updatedAt),
+        safe_(x.familyName), safe_(x.givenName), x.useRealName ? 'はい' : '', safe_(x.displayName2), safe_(x.listName)
       ];
     });
     sh.clearContents();
@@ -61,11 +62,11 @@ function doPost(e) {
     sh.getRange(1, 1, 1, HEADER.length).setValues([HEADER]).setFontWeight('bold').setBackground('#e8eef5');
     if (rows.length) sh.getRange(2, 1, rows.length, HEADER.length).setValues(rows);
     sh.setFrozenRows(1);
-    // 最終同期時刻（K列。表の右に離して表示）
-    sh.getRange('K1').setValue('最終同期');
-    sh.getRange('L1').setValue(jst_(data.syncedAt || new Date().toISOString()));
-    sh.getRange('K2').setValue('件数');
-    sh.getRange('L2').setValue(rows.length);
+    // 最終同期時刻（P列。表の右に離して表示）
+    sh.getRange('P1').setValue('最終同期');
+    sh.getRange('Q1').setValue(jst_(data.syncedAt || new Date().toISOString()));
+    sh.getRange('P2').setValue('件数');
+    sh.getRange('Q2').setValue(rows.length);
     SpreadsheetApp.flush();
     return jsonOut_({ ok: true, status: 200, count: rows.length });
   } catch (err) {

@@ -1,6 +1,17 @@
 import { api, fillConfig, STATE_LABEL, fmtPeriod } from './common.js';
 const $ = (id) => document.getElementById(id);
 const form = $('f');
+// チェックに応じて入力欄を隠す。戻る操作でチェックが復元される場合があるので表示時にも反映する
+const syncNames = () => {
+  const real = $('useRealName').checked, same = $('listSameAsEvent').checked;
+  $('handle-box').hidden = real;
+  $('list-box').hidden = same;
+  $('list-warn').hidden = !(real && same);
+};
+$('useRealName').addEventListener('change', syncNames);
+$('listSameAsEvent').addEventListener('change', syncNames);
+window.addEventListener('pageshow', syncNames);
+syncNames();
 function renderCancelTs() {
   if (!tsKey || csWidget !== null || !window.turnstile || $('cancel-pane').hidden) return;
   $('c-ts-row').hidden = false;
@@ -55,8 +66,8 @@ form.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const fe = $('form-err'); fe.hidden = true; setErrors();
   const btn = $('submit'); btn.disabled = true; btn.textContent = '送信中…';
-  const body = { website: $('website').value, consent: $('consent').checked, turnstileToken: tsToken };
-  for (const k of ['realName', 'kana', 'displayName', 'ki', 'contact']) body[k] = $(k).value;
+  const body = { website: $('website').value, consent: $('consent').checked, useRealName: $('useRealName').checked, listSameAsEvent: $('listSameAsEvent').checked, turnstileToken: tsToken };
+  for (const k of ['familyName', 'givenName', 'kana', 'displayName', 'listName', 'ki', 'contact']) body[k] = $(k).value;
   const r = await api('/api/entries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   btn.disabled = false; btn.textContent = 'この内容でエントリーする';
   if (tsWidget !== null) { window.turnstile.reset(tsWidget); tsToken = ''; }

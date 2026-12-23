@@ -1,5 +1,6 @@
 import type { Env, EntryRow } from './types';
 import { receiptNo } from './respond';
+import { eventLines, listName } from './validate';
 
 export type WaitUntil = (p: Promise<unknown>) => void;
 export interface SyncResult { ok: boolean; at: string; count: number; message: string }
@@ -13,16 +14,15 @@ export async function syncToSheet(env: Env, now = new Date()): Promise<SyncResul
   let count = 0;
   let res: SyncResult;
   try {
-    const { results } = await env.DB.prepare(
-      `SELECT id, real_name, display_name, ki, kana, contact, status, created_at, updated_at FROM entries ORDER BY id`,
-    ).all<EntryRow>();
+    const { results } = await env.DB.prepare(`SELECT * FROM entries ORDER BY id`).all<EntryRow>();
     count = results.length;
     const payload = {
       secret: env.SHEET_SYNC_SECRET,
       syncedAt: at,
       entries: results.map((r) => ({
         receiptNo: receiptNo(r.id), status: r.status, realName: r.real_name, kana: r.kana,
-        displayName: r.display_name, ki: r.ki, contact: r.contact, createdAt: r.created_at, updatedAt: r.updated_at,
+        ...eventLines(r), familyName: r.family_name ?? '', givenName: r.given_name ?? '', useRealName: !!r.use_real_name,
+        listName: listName(r), ki: r.ki, contact: r.contact, createdAt: r.created_at, updatedAt: r.updated_at,
       })),
     };
     const resp = await fetch(env.SHEET_SYNC_URL!, {

@@ -33,7 +33,7 @@ describe('スプレッドシート連携', () => {
 
   it('エントリー作成で全件スナップショットを送る（中身・キャンセル含む・秘密はURL以外ボディのみ）', async () => {
     const env = makeEnv(SYNC);
-    const a = await add(env, person({ realName: '甲', kana: 'こう', displayName: 'コウ', ki: '第50期', contact: 'a@example.com' }));
+    const a = await add(env, person({ familyName: '甲', givenName: '乙', kana: 'こう', displayName: 'コウ', ki: '第50期', contact: 'a@example.com' }));
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe(SYNC.SHEET_SYNC_URL);
     expect(fetchMock.mock.calls[0][1].method).toBe('POST');
@@ -41,7 +41,7 @@ describe('スプレッドシート連携', () => {
     expect(b.secret).toBe('sek');
     expect(new Date(b.syncedAt).toString()).not.toBe('Invalid Date');
     expect(b.entries).toHaveLength(1);
-    expect(b.entries[0]).toMatchObject({ receiptNo: a.receiptNo, status: 'confirmed', realName: '甲', kana: 'こう', displayName: 'コウ', ki: '第50期', contact: 'a@example.com' });
+    expect(b.entries[0]).toMatchObject({ receiptNo: a.receiptNo, status: 'confirmed', realName: '甲　乙', kana: 'こう', familyName: '甲', givenName: '乙', useRealName: false, displayName: 'コウ', displayName2: '', listName: 'コウ', ki: '第50期', contact: 'a@example.com' });
     expect(b.entries[0].createdAt).toBeTruthy(); expect(b.entries[0].updatedAt).toBeTruthy();
     await add(env); await add(env); // 3人目は waitlist
     b = lastBody();
@@ -70,7 +70,7 @@ describe('スプレッドシート連携', () => {
 
   it('入力エラー・404・確認なし削除・honeypot では送らない', async () => {
     const env = makeEnv(SYNC);
-    await postEntry(post(person({ realName: '' })), env);
+    await postEntry(post(person({ familyName: '' })), env);
     await postEntry(post(person({ website: 'x' })), env);
     await adminCancel(env, 'E9999');
     await adminDeleteAll(env, new Request('https://x.test', { method: 'DELETE', body: '{}' }));

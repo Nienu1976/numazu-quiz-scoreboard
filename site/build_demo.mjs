@@ -27,7 +27,10 @@ for (const f of fs.readdirSync(path.join(src, 'assets'))) {
 
 // api() をダミー応答に差し替える
 const names = [['しずおか', '静岡大2年'], ['ぬまづ', '高校3年'], ['駿河', '社会人'], ['みかん', '大学1年'], ['ふじ', '高校2年'], ['清水港', '社会人']];
-const entries = Array.from({ length: 23 }, (_, i) => ({ no: `E${String(i + 1).padStart(4, '0')}`, displayName: names[i % 6][0] + (i > 5 ? i : ''), ki: names[i % 6][1] }));
+// 本名（当日名と同じ）でリストに出る人の例と、長いハンドルネームの例（すべて架空の名前）
+const real = { 1: ['港野', 'はるか'], 4: ['汐見', '航太郎'], 9: ['勅使河原', '小百合'], 15: ['海老名', '陸'] };
+const long = { 6: '深海魚ハンター千本浜の主', 12: '駿河湾アンモナイト研究会長' };
+const entries = Array.from({ length: 23 }, (_, i) => ({ no: `E${String(i + 1).padStart(4, '0')}`, displayName: real[i]?.[0] ?? long[i] ?? names[i % 6][0] + (i > 5 ? i : ''), displayName2: real[i]?.[1] ?? '', ki: names[i % 6][1] }));
 const pub = { event: cfg.event, entry: { capacity: cfg.entry.capacity, overflow: cfg.entry.overflow, opensAt: cfg.entry.opensAt, closesAt: cfg.entry.closesAt, privacyNotice: cfg.entry.privacyNotice, state: 'open', confirmed: entries.length, waitlist: 0 }, turnstileSiteKey: null };
 let common = fs.readFileSync(path.join(src, 'assets', 'common.js'), 'utf8');
 common = common.replace(/export async function api\(path, opts\) \{[\s\S]*?\n\}/, `const DEMO_CFG = ${JSON.stringify(pub)};
@@ -36,7 +39,7 @@ export async function api(path, opts) {
   await new Promise((r) => setTimeout(r, 300));
   if (path === '/api/config') return { ok: true, status: 200, data: DEMO_CFG };
   if (path === '/api/entries' && !opts) return { ok: true, status: 200, data: DEMO_LIST };
-  if (path === '/api/entries') { const b = JSON.parse(opts.body); return { ok: true, status: 201, data: { receiptNo: 'E0024', status: 'confirmed', displayName: b.displayName || '（表示名）' } }; }
+  if (path === '/api/entries') { const b = JSON.parse(opts.body); return { ok: true, status: 201, data: { receiptNo: 'E0024', status: 'confirmed', displayName: (b.listSameAsEvent ? (b.useRealName ? b.familyName + '　' + b.givenName : b.displayName) : b.listName) || '（表示名）' } }; }
   if (path === '/api/entries/cancel') return { ok: true, status: 200, data: { ok: true } };
   return { ok: false, status: 404, data: null };
 }`);
