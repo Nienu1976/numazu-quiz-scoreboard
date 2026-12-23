@@ -26,15 +26,17 @@ export function lineCount(el: HTMLElement): number {
   return Math.round(el.offsetHeight / lh);
 }
 
-/** 1行の枠（名前など）。はみ出す間だけ px 単位で縮める。下限でも入らなければ折り返して全部見せる（省略しない） */
-export function fitOneLine(el: HTMLElement, minRatio = 0.55): void {
-  el.style.fontSize = '';
-  el.classList.remove('wrap');
-  const base = parseFloat(getComputedStyle(el).fontSize);
-  let size = base;
-  while (el.scrollWidth > el.clientWidth + 1 && size > base * minRatio) {
-    size -= 1;
-    el.style.fontSize = `${size}px`;
-  }
-  if (el.scrollWidth > el.clientWidth + 1) el.classList.add('wrap');
+// ---- 名前の大きさ ----
+// どの表示箇所でも「全角4文字までは基準サイズのまま」。超える行だけ、まず横幅を詰め（長体）、それでも入らなければ文字を小さくする。
+/** 文字の高さを保ったまま横に詰める下限 */
+export const NAME_MIN_SX = 0.72;
+/** 文字を小さくする下限（これでも入らない分はさらに横に詰める。省略しない） */
+export const NAME_MIN_K = 0.5;
+
+/** natural = 基準サイズでの行の幅（2行名は長い方）。k = 文字サイズの倍率、sx = 横の倍率 */
+export function nameScale(natural: number, avail: number): { k: number; sx: number } {
+  if (natural <= 0 || natural <= avail) return { k: 1, sx: 1 };
+  const r = avail / natural;
+  const k = r >= NAME_MIN_SX ? 1 : Math.max(NAME_MIN_K, r / NAME_MIN_SX);
+  return { k, sx: Math.min(1, r / k) };
 }

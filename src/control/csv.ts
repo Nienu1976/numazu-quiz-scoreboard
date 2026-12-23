@@ -23,23 +23,26 @@ export function parseCsv(text: string, delim = ','): string[][] {
   return rows.filter((r) => r.some((x) => x.trim() !== ''));
 }
 
-export interface ParsedPlayer { displayName: string; affiliation: string; realName: string; kana: string; contact: string }
+export interface ParsedPlayer { displayName: string; displayName2?: string; affiliation: string; realName: string; kana: string; contact: string }
 type Field = keyof ParsedPlayer;
 
 const ALIASES: Record<Field, string[]> = {
   realName: ['氏名', '本名', '名前', 'name', 'realname', 'fullname'],
   displayName: ['表示名', 'ハンドルネーム', 'ハンドル', 'ニックネーム', 'displayname', 'handle', 'nickname'],
+  displayName2: ['表示名2', '表示名２'],
   affiliation: ['所属', '卒業期', '期', '卒業期・所属', '卒業期所属', 'affiliation', 'class'],
   kana: ['ふりがな', 'フリガナ', 'よみ', 'kana'],
   contact: ['連絡先', 'メール', 'メールアドレス', 'email', 'mail', 'contact', 'tel', '電話'],
 };
 const ORDER: Field[] = ['realName', 'displayName', 'affiliation', 'kana', 'contact'];
+// 2行目は見出しがあるときだけ読む（見出しなしの列順は従来のまま）
+const FIELDS: Field[] = [...ORDER, 'displayName2'];
 const norm = (s: string) => s.trim().toLowerCase().replace(/[\s_　]/g, '');
 
 export function mapHeader(header: string[]): (Field | null)[] | null {
   const m = header.map((h) => {
     const n = norm(h);
-    return ORDER.find((f) => ALIASES[f].some((a) => norm(a) === n)) ?? null;
+    return FIELDS.find((f) => ALIASES[f].some((a) => norm(a) === n)) ?? null;
   });
   return m.filter(Boolean).length >= 2 ? m : null; // 2列以上一致したらヘッダ行とみなす
 }
@@ -54,6 +57,8 @@ export function rowsToPlayers(rows: string[][]): ParsedPlayer[] {
     const p: ParsedPlayer = { displayName: '', affiliation: '', realName: '', kana: '', contact: '' };
     r.forEach((v, i) => { const f = map![i]; if (f) p[f] = v.trim(); });
     if (!p.displayName) p.displayName = p.realName; // 表示名が空なら本名で代用（運営が後で編集）
+    if (!p.displayName && p.displayName2) { p.displayName = p.displayName2; p.displayName2 = ''; }
+    if (!p.displayName2) delete p.displayName2;
     if (p.displayName || p.realName) out.push(p);
   }
   return out;

@@ -4,10 +4,11 @@
 // 3D部品は models_extra の簡易モデル（Antigravityの造形で差し替え可）。表示は名前のみ（期・所属は出さない）。
 import * as THREE from 'three';
 import { gsap as G } from 'gsap';
+import { fitNames, nameHtml } from './name';
 import { fishingBoat, lighthouse, quay, signboard, taigyoBata } from './three3d/models_extra';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-export interface ChampInfo { order: number[]; names: string[]; label: string } // order: 席index（優勝, 2位, 3位, 4位）
+export interface ChampInfo { order: number[]; names: string[][]; label: string } // order: 席index（優勝, 2位, 3位, 4位）
 
 export interface Champion {
   active(): boolean;
@@ -40,7 +41,8 @@ export function createChampion(o: {
 
   function build(info: ChampInfo) {
     dispose();
-    const name = info.names[info.order[0]!] ?? '';
+    const lines = info.names[info.order[0]!] ?? [''];
+    const name = lines.join('\n'); // 大漁旗は改行で2行に描く
     flag = taigyoBata(name);
     // 旗は札の後ろで暗くなりがちなので、自己発光を加えて名前の文字面を明るく保つ
     flag.traverse((o3: any) => { const m = o3.material; if (m && m.map && 'emissive' in m) { m.emissiveMap = m.map; m.emissive.setScalar(0.55); m.needsUpdate = true; } });
@@ -64,7 +66,8 @@ export function createChampion(o: {
     dock = quay(); dock.visible = false; root.add(dock); { const bb = new THREE.Box3().setFromObject(dock); dock.position.set(-(bb.max.x + bb.min.x) / 2, -1.2 - bb.max.y, 2.2); }
     band = document.createElement('div');
     band.style.cssText = 'position:absolute;left:0;right:0;bottom:0;height:6.5cqw;background:#f6f3ec;color:#141414;display:none;align-items:center;justify-content:center;font:400 3cqw "Dela Gothic One",sans-serif;border-top:.5cqw solid #c8102e;z-index:11';
-    band.textContent = `宏大杯　優勝 ${name}`;
+    band.style.gap = '2cqw';
+    band.innerHTML = `<span>宏大杯　優勝</span>${nameHtml(lines, 'champ-name')}`;
     white = document.createElement('div');
     white.style.cssText = 'position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:12';
     o.stage.append(band, white);
@@ -97,7 +100,7 @@ export function createChampion(o: {
       boat!.visible = true; boat!.position.set(0.5, -1.5, -1.2); boat!.scale.setScalar(3.5 / bw);
       set(rigs[w!], 0.1, -0.15, -0.9, 0.45);
       flag!.visible = false; small!.visible = true;
-      board!.visible = false; dock!.visible = true; house!.visible = true; band!.style.display = 'flex';
+      board!.visible = false; dock!.visible = true; house!.visible = true; band!.style.display = 'flex'; fitNames(band!);
     }
     flagWave = step < 2 && !o.lite();
     beamOn = true; beamAmp = 0.5;
@@ -183,7 +186,7 @@ export function createChampion(o: {
         rest.forEach((s) => G.to(rigs[s].root.position, { y: -9, duration: 2.2, ease: 'power2.in', delay: 0.2 }));
         G.to(flag!.scale, { x: 0.12, y: 0.12, z: 0.12, duration: 1.8, ease: 'power2.in', onComplete: () => { flag!.visible = false; small!.visible = true; } });
         board!.visible = false;
-        timers.push(window.setTimeout(() => { band!.style.display = 'flex'; G.fromTo(band!, { yPercent: 100 }, { yPercent: 0, duration: 0.5, ease: 'power2.out' }); }, 3200));
+        timers.push(window.setTimeout(() => { band!.style.display = 'flex'; fitNames(band!); G.fromTo(band!, { yPercent: 100 }, { yPercent: 0, duration: 0.5, ease: 'power2.out' }); }, 3200));
       }
     },
     clear() { on = false; dispose(); },

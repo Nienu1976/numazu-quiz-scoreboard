@@ -2,7 +2,7 @@
 // 順位は engine の finalRanking（操作画面から席番の並びで届く）をそのまま使い、表示側で並べ替えない。
 import type { DisplayPayload, PlateKey } from '../shared/protocol';
 
-export interface ResultRow { rank: number; name: string; plate: PlateKey | null; o: number; x: number; pts: number | null }
+export interface ResultRow { rank: number; name: string; name2?: string; plate: PlateKey | null; o: number; x: number; pts: number | null }
 export interface ResultModel { key: string; title: string; winners: ResultRow[]; losers: ResultRow[] }
 
 /** 帯が出てから結果画面に切り替えるまで */
@@ -12,7 +12,7 @@ export const RESULT_MAX_WAIT_MS = 20_000;
 
 const ROUND_NAME = { '3R-A': '第3ラウンド', '3R-B': '第3ラウンド', '3R-C': '第3ラウンド', ExR2: '敗者復活', SF: '準決勝' } as const;
 
-interface Seat { seatNo: number; displayName: string; plate: PlateKey | null; status: 'play' | 'win' | 'out'; o: number; x: number; score?: number; c?: number; w?: number }
+interface Seat { seatNo: number; displayName: string; displayName2?: string; plate: PlateKey | null; status: 'play' | 'win' | 'out'; o: number; x: number; score?: number; c?: number; w?: number }
 
 function build(key: string, title: string, seats: Seat[], ranking: number[], kind: string): ResultModel {
   const bySeat = new Map(seats.map((s) => [s.seatNo, s]));
@@ -23,7 +23,7 @@ function build(key: string, title: string, seats: Seat[], ranking: number[], kin
     // 3R-A の○は現在の点（誤答で0に戻る）、3R-B の○は正解P。ポイント制（7by7・SF）は得点も出す
     const o = kind === '3R-A' ? s.score ?? 0 : kind === '3R-B' ? s.c ?? 0 : s.o;
     const pts = kind === '3R-B' ? (s.c ?? 0) * (s.w ?? 0) : kind === 'SF' ? s.score ?? 0 : null;
-    (s.status === 'win' ? winners : losers).push({ rank: i + 1, name: s.displayName, plate: s.plate, o, x: s.x, pts });
+    (s.status === 'win' ? winners : losers).push({ rank: i + 1, name: s.displayName, ...(s.displayName2 ? { name2: s.displayName2 } : {}), plate: s.plate, o, x: s.x, pts });
   });
   return { key, title, winners, losers };
 }

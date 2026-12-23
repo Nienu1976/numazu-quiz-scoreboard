@@ -2,6 +2,7 @@
 // 状態は描画の正。演出は ID 付き cue を受けたときだけ、対象の札に CSS アニメーションを1回付ける（undo・切替は演出なし）。
 // 所属は表示しない。点数の計算はせず、受信した値をそのまま出す（SFの「上位」札だけ受信得点の順位から付ける）。
 import './rounds.css';
+import { nameHtml, nameLines } from './name';
 import type { DisplayCourse, DisplayCue, DisplayExr1, DisplayRound, DisplayRoundSeat, PlateKey } from '../shared/protocol';
 
 const CLS: Record<PlateKey, string> = { red: 'r', blue: 'b', yellow: 'y', green: 'g' };
@@ -22,7 +23,7 @@ function card(p: DisplayRoundSeat, i: number, val: string, side: string, o: Card
   const c = p.plate ? CLS[p.plate] : 'g';
   return `<div class="card ${c} ${o.st ?? ''}" data-seat="${i}"><div class="face">
     <div class="band"><span class="seat">${pad(p.seatNo)}</span>${o.chip ?? ''}</div>
-    <div class="nm" ${nameFit(p.displayName)}>${esc(p.displayName)}</div>${o.mid ?? ''}
+    ${nameHtml(nameLines(p.displayName, p.displayName2), 'nm')}${o.mid ?? ''}
     <div class="tag">${val}${side}</div></div></div>`;
 }
 const stOf = (s: DisplayRoundSeat) => (s.status === 'win' ? 'win' : s.status === 'out' ? 'out' : '');
@@ -83,13 +84,13 @@ function courseHtml(c: DisplayCourse, spin: boolean): string {
       <div class="card lead" style="--fs:1.6cqw;height:17cqw"><div class="face"><div class="band"><span class="seat">${cur ? esc(cur.id) : 'ROULETTE'}</span></div><div class="nm" ${nameFit(msg)}>${esc(msg)}</div></div></div><div class="nowsub" style="font-size:1.9cqw;font-weight:700;margin-top:.8cqw;text-align:center">${esc(sub)}</div></div>
       ${c.courses.map((k) => `<div class="course ${k.remaining <= 0 ? 'full' : ''} ${c.current === k.id ? 'cur' : ''}"><h3>${esc(k.name)}<small>コース${k.id}</small></h3>
         <div class="left">残り<b>${Math.max(0, k.remaining)}</b>枠${k.remaining < 0 ? `　定員超過 ${-k.remaining}人` : k.remaining === 0 ? '　締切' : ''}</div>
-        <div class="slots">${Array.from({ length: Math.max(c.capacity, k.members.length) }, (_, i) => { const m = k.members[i]; return m ? `<div class="slot f pg"><span>${esc(m.displayName)}</span></div>` : `<div class="slot">${i + 1}</div>`; }).join('')}</div></div>`).join('')}
+        <div class="slots">${Array.from({ length: Math.max(c.capacity, k.members.length) }, (_, i) => { const m = k.members[i]; return m ? `<div class="slot f pg">${nameHtml(nameLines(m.displayName, m.displayName2), '').replace('<div ', '<div data-fith ')}</div>` : `<div class="slot">${i + 1}</div>`; }).join('')}</div></div>`).join('')}
     </div></div>${spin ? '<div class="spin"></div>' : ''}`;
 }
 
 function exr1Html(e: DisplayExr1): string {
   return head('ExR', '敗者復活　脱落式筆記10問', '第1部　結果', [[`${e.advancers.length}<em>人</em>`, '進出', 'rd']]) +
-    `<div class="body">${e.finalized ? `<div class="adv">${e.advancers.map((a) => `<span>${esc(a.displayName)}</span>`).join('')}</div>` : '<div class="msg">集計中</div>'}</div>`;
+    `<div class="body">${e.finalized ? `<div class="adv">${e.advancers.map((a) => nameHtml(nameLines(a.displayName, a.displayName2), 'ctr')).join('')}</div>` : '<div class="msg">集計中</div>'}</div>`;
 }
 
 export interface RoundsView {

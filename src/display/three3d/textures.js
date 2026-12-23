@@ -1,3 +1,4 @@
+import { drawName, nameLines } from '../name';
 /** 所属などの自由記述を札幅に収める（収まらなければ縮小、最小でも収まらなければ省略記号） */
 function drawFit(ctx, text, x, y, maxW, size, minSize) {
   let f = size;
@@ -14,6 +15,8 @@ function drawFit(ctx, text, x, y, maxW, size, minSize) {
  */
 (function (global) {
   'use strict';
+
+  const nameFont = (s) => `400 ${s}px "Dela Gothic One", "Hiragino Kaku Gothic ProN", sans-serif`;
 
   const PALETTE = {
     ai: '#0e2240',
@@ -135,33 +138,12 @@ function drawFit(ctx, text, x, y, maxW, size, minSize) {
     ctx.fillStyle = PALETTE.ink;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
-    const maxNameW = w - 52;
-    let fontSize = 120;
-    ctx.font = `400 ${fontSize}px "Dela Gothic One", "Hiragino Kaku Gothic ProN", sans-serif`;
-    while (ctx.measureText(player.n).width > maxNameW && fontSize > 42) {
-      fontSize -= 4;
-      ctx.font = `400 ${fontSize}px "Dela Gothic One", "Hiragino Kaku Gothic ProN", sans-serif`;
-    }
-    ctx.fillText(player.n, 26, 262);
+    // 全角4文字（110px×4）までは基準のまま。2行名は名字／名前
+    drawName(ctx, nameLines(player.n, player.n2), {
+      x: 26, maxW: w - 52, font: nameFont,
+      one: { size: 110, y: 262 }, two: { size: 92, y: [212, 310] }
+    });
     // 所属は表示しない（主催者回答）。名前を主役にする
-
-    if (isReach && !isWin) {
-      const rw = 204;
-      const rh = 54;
-      const rx = w - rw - 24;
-      const ry = 322;
-      ctx.fillStyle = PALETTE.reach;
-      ctx.fillRect(rx, ry, rw, rh);
-      ctx.lineWidth = 6;
-      ctx.strokeStyle = '#000000';
-      ctx.strokeRect(rx, ry, rw, rh);
-
-      ctx.fillStyle = '#101010';
-      ctx.font = '400 36px "Dela Gothic One", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('リーチ!', rx + rw / 2, ry + rh / 2 + 2);
-    }
 
     // 3R-C: 次の選択者は黄色い札（連答権の緑とは別）
     if (player.selector) {
@@ -241,13 +223,10 @@ function drawFit(ctx, text, x, y, maxW, size, minSize) {
     ctx.fillStyle = PALETTE.kinari;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    let fontSize = 88;
-    ctx.font = `400 ${fontSize}px "Dela Gothic One", sans-serif`;
-    while (ctx.measureText(player.n).width > w - 60 && fontSize > 38) {
-      fontSize -= 4;
-      ctx.font = `400 ${fontSize}px "Dela Gothic One", sans-serif`;
-    }
-    ctx.fillText(player.n, w / 2, 160);
+    drawName(ctx, nameLines(player.n, player.n2), {
+      x: w / 2, maxW: w - 60, font: nameFont,
+      one: { size: 88, y: 160 }, two: { size: 72, y: [122, 206] }
+    });
 
     // 大きな「失格」枠
     const boxW = 300;
@@ -412,18 +391,32 @@ function drawFit(ctx, text, x, y, maxW, size, minSize) {
       ctx.strokeStyle = '#000000';
       ctx.strokeRect(4, 4, w - 8, h - 8);
 
-      // ○の数字
-      ctx.fillStyle = PALETTE.chalk;
+      // ○の数字。リーチ中は数字の場所に「リーチ」を出す（×の箱は右に残す）
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
-      ctx.font = '900 206px "Big Shoulders Stencil Display", Impact, sans-serif';
-      const numStr = String(player.o);
-      ctx.fillText(numStr, 28, h - 26);
-      const nw = ctx.measureText(numStr).width;
+      if (player.reach) {
+        const early = player.o < 4; // 連答権を持った3○のリーチは、○の数も小さく残す
+        ctx.fillStyle = PALETTE.reach;
+        ctx.font = '400 112px "Dela Gothic One", sans-serif';
+        ctx.fillText('リーチ', 30, early ? h - 40 : h / 2 + 40);
+        if (early) {
+          ctx.fillStyle = PALETTE.chalk;
+          ctx.font = '400 56px "Dela Gothic One", sans-serif';
+          ctx.fillText(player.o + '○', 34, 76);
+        }
+      } else {
+        ctx.fillStyle = PALETTE.chalk;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.font = '900 206px "Big Shoulders Stencil Display", Impact, sans-serif';
+        const numStr = String(player.o);
+        ctx.fillText(numStr, 28, h - 26);
+        const nw = ctx.measureText(numStr).width;
 
-      ctx.fillStyle = '#b9c2b2';
-      ctx.font = '400 56px "Dela Gothic One", sans-serif';
-      ctx.fillText('○', 28 + nw + 10, h - 38);
+        ctx.fillStyle = '#b9c2b2';
+        ctx.font = '400 56px "Dela Gothic One", sans-serif';
+        ctx.fillText('○', 28 + nw + 10, h - 38);
+      }
 
       // 右側の×枠（2つ縦並び）
       const boxSize = 76;

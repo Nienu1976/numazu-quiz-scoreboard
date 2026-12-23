@@ -18,9 +18,9 @@
 .rv-row.b .rv-rank{background:var(--p-b);color:var(--shiro)}
 .rv-row.y .rv-rank{background:var(--p-y);color:var(--ink)}
 .rv-row.g .rv-rank{background:var(--p-g);color:var(--shiro)}
-.rv-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;font:400 4cqw "Dela Gothic One",sans-serif}
-.rv-row .rv-name{line-height:1.25}
-.rv-name.wrap{white-space:normal;overflow-wrap:anywhere}
+.rv-name{flex:1;min-width:0;font:400 4cqw "Dela Gothic One",sans-serif}
+.rv-name.pname.two .nl{font-size:.68em}
+.lose .rv-name.pname.two .nl{font-size:.82em}
 .rv-o,.rv-x,.rv-pts{flex:none;display:flex;align-items:baseline;justify-content:flex-end;gap:.3cqw;min-width:5.4cqw;font-style:normal}
 .rv-row i{font:700 2.8cqw "BIZ UDPGothic",sans-serif;font-style:normal}
 .rv-o b,.rv-x b,.rv-pts b{font:900 5cqw "Big Shoulders Stencil Display",Impact,sans-serif}

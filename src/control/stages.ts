@@ -9,7 +9,7 @@ import {
   COURSES, COURSE_NAME, courseDispatch, courseDone, courseRoll, courseState, courseUndo, create3R, createExr2, createF, createSF,
   exr1Advancers, exr1Init, exr1State, stageReady, uncreate,
 } from './flow';
-import {
+import { fullName,
   blockerOf, calcUnits, canUnfinalizeUnit, moveUnit, r1State, swapUnitSeats, uDispatch, uTimer, uUndo, uUnfinalize,
   type AppData, type Stage, type Tab,
 } from './store';
@@ -31,7 +31,7 @@ const STAGE_NAME: Record<Stage, string> = { r2: '2R', r3: '3R', exr: 'ExR', sf: 
 export const TAB_STAGE: Partial<Record<Tab, Stage>> = { r2: 'r2', r3: 'r3', exr: 'exr', sf: 'sf', f: 'f' };
 
 const nameOf = (d: AppData, id: string) => d.players.find((p) => p.id === id);
-const label = (d: AppData, id: string) => nameOf(d, id)?.displayName ?? id;
+const label = (d: AppData, id: string) => { const p = nameOf(d, id); return p ? fullName(p) : id; };
 const fmtMs = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`;
 
 export const selectedKey = (d: AppData, stage: Stage): string | undefined => {

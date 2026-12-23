@@ -1,12 +1,12 @@
 // 1R結果のターンオーバー発表（2Rの組ごと）。点数は出さない（非公表）。見た目は mock/r1_turnover_mock.html に準拠。
 // 状態（step）は描画の正。演出は cue（introNext）を受けたときだけ「1段進める」アニメーションを再生する。
 import { gsap as G } from 'gsap';
+import { nameHtml, nameLines } from './name';
 import { introSteps, PLATE_ADV, PLATE_JA, PLATE_ORDER } from '../shared/intro';
 import type { DisplayCue, DisplayPayload, IntroRow, PlateKey } from '../shared/protocol';
 
 type Intro = NonNullable<DisplayPayload['intro']>;
 const CLS: Record<PlateKey, string> = { red: 'r', blue: 'b', yellow: 'y', green: 'g' };
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 export interface IntroView { apply(i: Intro, cue?: DisplayCue): void; el: HTMLElement }
 
@@ -31,7 +31,7 @@ export function createIntroView(stage: HTMLElement): IntroView {
   const card = (r: IntroRow) => `<div class="card ${CLS[r.plate]}"><div class="in3">
     <div class="face down"><b>${r.rank}<small>位</small></b></div>
     <div class="face up"><div class="band"><span class="rk">${r.rank}<small>位</small></span><em>${PLATE_JA[r.plate]}</em></div>
-      <div class="nm" style="font-size:${Math.min(3, 12.2 / Math.max(1, [...r.displayName].length)).toFixed(2)}em">${esc(r.displayName)}</div><div class="tag"><span>アドバンテージ</span><b>${PLATE_ADV[r.plate]}<small>○</small></b></div></div></div></div>`;
+      ${nameHtml(nameLines(r.displayName, r.displayName2), 'nm ctr')}<div class="tag"><span>アドバンテージ</span><b>${PLATE_ADV[r.plate]}<small>○</small></b></div></div></div></div>`;
 
   function drawBatch(i: Intro, pl: PlateKey, flipped: boolean) {
     const rs = rowsOf(i, pl);

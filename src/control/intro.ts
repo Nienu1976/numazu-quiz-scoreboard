@@ -5,7 +5,7 @@ import { introSteps, sortIntroRows } from '../shared/intro';
 import { newCueId } from '../shared/cues';
 import type { ChannelMessage, DisplayPayload, IntroRow } from '../shared/protocol';
 import { buildPayload } from './payload';
-import { r1Finalized, r1State, type AppData } from './store';
+import { namesOf, r1Finalized, r1State, type AppData } from './store';
 
 const KEY = 'numazu-intro-v1';
 interface St { active: boolean; group: number; step: number }
@@ -25,7 +25,7 @@ function rowsOf(d: AppData, g: number): IntroRow[] {
   const rk = rank1R(r1State(d));
   const byId = new Map(d.players.map((p) => [p.id, p]));
   return sortIntroRows((d.groups?.[g] ?? []).map((id) => ({
-    rank: rk.ranks[id]!, displayName: byId.get(id)?.displayName ?? '', plate: rk.plates[id]!,
+    rank: rk.ranks[id]!, ...namesOf(byId.get(id)), plate: rk.plates[id]!,
   })).filter((r) => r.rank));
 }
 

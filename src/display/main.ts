@@ -10,6 +10,7 @@ import { createR2View } from './r2view';
 import { CueGate, SlashGate } from './gate';
 import { createIntroView } from './intro';
 import { createRoundsView } from './rounds';
+import { nameHtml, nameLines, watchNames } from './name';
 
 const app = document.getElementById('app')!;
 app.innerHTML = `
@@ -32,6 +33,7 @@ app.innerHTML = `
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const stage = $('stage'), plain = $('plain'), hd = $('hd');
+watchNames(stage);
 const introView = createIntroView(stage);
 const roundsView = createRoundsView(stage);
 const RULES: Record<string, { no: string; title: string; rules: [string, string, string?][] }> = {
@@ -61,7 +63,6 @@ const view = createR2View(stage, $<HTMLCanvasElement>('glCanvas'), $('flash'), {
 
 const PLATE_VAR: Record<PlateKey, string> = { red: 'var(--p-r)', blue: 'var(--p-b)', yellow: 'var(--p-y)', green: 'var(--p-g)' };
 const PLATE_JA: Record<PlateKey, string> = { red: '赤', blue: '青', yellow: '黄', green: '緑' };
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 function showPlain(html: string) {
   sfHud();
@@ -163,7 +164,7 @@ function onState(p: DisplayPayload, cues?: DisplayCue[]) {
     const per = Math.ceil(rows.length / cols);
     const rh = Math.min(3.6, (AVAIL - (per - 1) * 0.4) / per);
     return showPlain(`<div class="r1grid" style="grid-template-rows:repeat(${per},${rh}cqw);grid-template-columns:repeat(${cols},minmax(0,1fr));--rh:${rh}cqw">${rows.map((r) =>
-      `<div class="r1row" style="--c:${PLATE_VAR[r.plate]}"><b>${r.rank}</b><span>${esc(r.displayName)}</span><i>${PLATE_JA[r.plate]}</i></div>`).join('')}</div>`);
+      `<div class="r1row" style="--c:${PLATE_VAR[r.plate]}"><b>${r.rank}</b>${nameHtml(nameLines(r.displayName, r.displayName2), '')}<i>${PLATE_JA[r.plate]}</i></div>`).join('')}</div>`);
   }
   showPlain('<div class="msg">操作画面からの送信待ち…</div>');
 }

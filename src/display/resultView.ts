@@ -1,12 +1,12 @@
 // 「セット結果」画面: 左に勝ち抜け（大きく）、右に敗退（小さく）を順位順に並べる。表示名と○×（ポイント制は得点）だけを出す。
 import './result.css';
-import { fitOneLine } from './fitText';
+import { nameHtml, nameLines } from './name';
 import { ResultGate, type ResultModel, type ResultRow } from './result';
 
 const CLS: Record<string, string> = { red: 'r', blue: 'b', yellow: 'y', green: 'g' };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
-const row = (r: ResultRow) => `<li class="rv-row ${r.plate ? CLS[r.plate] : ''}"><b class="rv-rank">${r.rank}</b><span class="rv-name">${esc(r.name)}</span>`
+const row = (r: ResultRow) => `<li class="rv-row ${r.plate ? CLS[r.plate] : ''}"><b class="rv-rank">${r.rank}</b>${nameHtml(nameLines(r.name, r.name2), 'rv-name').replace('<div ', '<div data-fith ')}`
   + `<span class="rv-o"><i>○</i><b>${r.o}</b></span><span class="rv-x"><i>×</i><b>${r.x}</b></span>`
   + (r.pts === null ? '' : `<span class="rv-pts"><b>${r.pts}</b><i>点</i></span>`) + '</li>';
 
@@ -24,7 +24,6 @@ export function createResultView(stage: HTMLElement, gate = new ResultGate()): R
   el.className = 'resv';
   stage.appendChild(el);
   let drawn = '';
-  const fit = () => el.querySelectorAll<HTMLElement>('.rv-name').forEach((n) => fitOneLine(n));
   const render = () => {
     const m = gate.current(Date.now());
     el.classList.toggle('on', !!m);
@@ -33,11 +32,8 @@ export function createResultView(stage: HTMLElement, gate = new ResultGate()): R
     if (html === drawn) return;
     drawn = html;
     el.innerHTML = html;
-    fit();
-    void document.fonts?.ready.then(fit);
   };
   window.setInterval(render, 200);
-  window.addEventListener('resize', fit);
   return {
     update(model, ended) { gate.update(model, ended, Date.now()); render(); },
     bandShown() { gate.bandShown(Date.now()); },

@@ -5,6 +5,7 @@ import './three3d/models.js';
 import * as THREE from 'three';
 import { gsap as G } from 'gsap';
 import { createChampion } from './champion';
+import { nameHtml, nameLines } from './name';
 import { clockTower, fishBoxShelf, harborEnvMap, pierWithPosts, rotatingLighthouse, setHarborQuality, tideGauge } from './three3d/models_extra';
 import type { DisplayCourse, DisplayCue, DisplayPayload, DisplayRound, PlateKey } from '../shared/protocol';
 
@@ -17,7 +18,7 @@ const LOSE = 2;
 const PLATE_C: Record<PlateKey, string> = { red: 'r', blue: 'b', yellow: 'y', green: 'g' };
 const pad = (i: number) => String(i + 1).padStart(2, '0');
 
-interface P { selector?: boolean; topRed?: boolean; champRank?: number; kind?: string; score: number; cc: number; w: number; rest: number; sd: boolean; sdDim: boolean; n: string; k: string; c: string; o: number; x: number; st: 'play' | 'win' | 'out'; rank: number; holder: boolean }
+interface P { selector?: boolean; topRed?: boolean; champRank?: number; kind?: string; score: number; cc: number; w: number; rest: number; sd: boolean; sdDim: boolean; n: string; n2?: string; k: string; c: string; o: number; x: number; st: 'play' | 'win' | 'out'; rank: number; holder: boolean }
 
 export interface R2View {
   /** cues が無ければ状態だけで即時反映（演出なし）。ある場合のみ、その演出を再生する */
@@ -80,7 +81,6 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     const p = S[i]!;
     return !p.kind && p.st === 'play' && (p.o >= 4 || (p.o >= 3 && p.holder));
   };
-  void reachOf;
 
   function buildRigs(n: number, scale = 1) {
     rigs.forEach((r) => scene.remove(r.root));
@@ -119,7 +119,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     const p = S[i]!, rig = rigs[i];
     const reach = reachOf(i);
     if (front) {
-      const key = `${p.n}|${p.k}|${p.c}|${p.holder}|${p.st === 'win'}|${reach}|${p.sd}|${p.selector ?? ''}|${p.topRed ?? ''}`;
+      const key = `${p.n}|${p.n2 ?? ''}|${p.k}|${p.c}|${p.holder}|${p.st === 'win'}|${reach}|${p.sd}|${p.selector ?? ''}|${p.topRed ?? ''}`;
       if (rig.lastFrontKey !== key) {
         HT.drawCardFront(rig.frontCanvas, p, i, p.holder, p.st === 'win', reach);
         rig.frontTex.needsUpdate = true;
@@ -127,9 +127,9 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
       }
     }
     if (tag) {
-      const key = `${p.kind ?? ''}|${p.champRank ?? 0}|${p.o}|${p.x}|${p.st}|${p.rank}|${p.score}|${p.cc}|${p.w}|${p.rest}`;
+      const key = `${p.kind ?? ''}|${reach}|${p.champRank ?? 0}|${p.o}|${p.x}|${p.st}|${p.rank}|${p.score}|${p.cc}|${p.w}|${p.rest}`;
       if (rig.lastTagKey !== key) {
-        HT.drawScoreTag(rig.tagCanvas, { ...p, c: p.cc, kind: p.kind === '2R' ? undefined : p.kind }, LOSE);
+        HT.drawScoreTag(rig.tagCanvas, { ...p, reach, c: p.cc, kind: p.kind === '2R' ? undefined : p.kind }, LOSE);
         rig.tagTex.needsUpdate = true;
         rig.lastTagKey = key;
       }
@@ -248,7 +248,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
       .fromTo(rig.tagPivot.rotation, { x: -Math.PI / 2 }, { x: 0, duration: 0.5, ease: 'back.out(2.5)' })
       .fromTo(scene.position, { x: -0.18 }, { x: 0, duration: 0.45, ease: 'elastic.out(1.2, 0.25)' }, '<')
       .add(() => {
-        flash.innerHTML = `<small>${p.rank}抜け</small>${escapeHtml(p.n)}<small>${pad(i)}</small>`;
+        flash.innerHTML = `<small>${p.rank}抜け</small>${nameHtml(nameLines(p.n, p.n2), '')}<small>${pad(i)}</small>`;
         flash.style.visibility = 'visible';
       }, '<')
       .fromTo(flash, { xPercent: -100 }, { xPercent: 0, duration: 0.28, ease: 'power3.out' }, '<')
@@ -284,7 +284,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     const sdOn = r2.phase === 'sd' || r2.phase === 'needSD';
     return r2.seats.map((s) => ({
       sd: sdOn && r2.sdPlayers.includes(s.seatNo), sdDim: sdOn && !r2.sdPlayers.includes(s.seatNo),
-      n: s.displayName, k: '', c: s.plate ? PLATE_C[s.plate] : 'g',
+      n: s.displayName, n2: s.displayName2, k: '', c: s.plate ? PLATE_C[s.plate] : 'g',
       o: s.o, x: s.x, st: s.status, rank: s.winOrder ?? 0, holder: s.isHolder, score: 0, cc: 0, w: 0, rest: 0,
     }));
   }
@@ -361,7 +361,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
       // 優勝演出（F）。決着の cue のときだけ ①〜⑤、champNext のときだけ ⑥⑦ を再生。それ以外は静止レイアウトで即時反映
       flash.style.visibility = 'hidden';
       S.forEach((_, i) => { syncTex(i, true, false); syncMast(i); });
-      const info = { order: m.champ.order, names: S.map((p) => p.n), label: m.label };
+      const info = { order: m.champ.order, names: S.map((p) => nameLines(p.n, p.n2)), label: m.label };
       const key = `${m.label}|${m.champ.order.join(',')}`;
       const cs = (cues ?? []).find((c) => c.kind === 'champNext');
       if (cs && champ.active() && champKey === key) champ.playStep(info, m.champ.step);
@@ -433,7 +433,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     const sdOn = r.phase === 'sd' || r.phase === 'needSD';
     const seats: P[] = r.seats.map((s) => ({
       kind: r.kind, sd: sdOn && r.sdPlayers.includes(s.seatNo), sdDim: sdOn && !r.sdPlayers.includes(s.seatNo),
-      n: s.displayName, k: '', c: s.plate ? PLATE_C[s.plate] : 'g',
+      n: s.displayName, n2: s.displayName2, k: '', c: s.plate ? PLATE_C[s.plate] : 'g',
       o: s.o, x: s.x, st: s.status, rank: s.winOrder ?? 0, holder: false, score: s.score, cc: s.c, w: s.w, rest: s.rest, selector: s.isSelector,
     }));
     if (r.kind === 'SF' && r.timer?.timeUp) {
@@ -501,7 +501,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
 
   /* ---- フォント読込完了後に全テクスチャを再描画（unicode-range 分割対応） ---- */
   const loadFonts = () => {
-    const txt = S.map((p) => p.n).join('') + '失格抜け勝ち○×リーチ連答権正解+0123456789';
+    const txt = S.map((p) => p.n + (p.n2 ?? '')).join('') + '失格抜け勝ち○×リーチ連答権正解+0123456789';
     return Promise.all([
       document.fonts.load('900 40px "Big Shoulders Stencil Display"', '0123456789'),
       document.fonts.load('400 40px "Dela Gothic One"', txt),
@@ -532,8 +532,4 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     resize,
     setActive,
   };
-}
-
-function escapeHtml(s: string) {
-  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 }

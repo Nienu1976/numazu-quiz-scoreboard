@@ -6,6 +6,8 @@ export type PlateKey = 'red' | 'blue' | 'yellow' | 'green';
 export interface DisplaySeat {
   seatNo: number;
   displayName: string;
+  /** 2行名の2行目（名前）。あるとき displayName は1行目（名字）。ハンドルネームは無し */
+  displayName2?: string;
   plate: PlateKey | null;
   status: 'play' | 'win' | 'out';
   o: number;
@@ -42,12 +44,13 @@ export interface DisplayCourse {
   done: boolean;
   /** 最後のコースの自動割当で定員を超えたコース（警告用） */
   overflow: 'A' | 'B' | 'C' | null;
-  courses: { id: 'A' | 'B' | 'C'; name: string; remaining: number; members: { displayName: string }[] }[];
+  courses: { id: 'A' | 'B' | 'C'; name: string; remaining: number; members: DisplayName[] }[];
 }
-export interface DisplayExr1 { finalized: boolean; advancers: { displayName: string }[] }
-export interface IntroRow { rank: number; displayName: string; plate: PlateKey }
+export interface DisplayExr1 { finalized: boolean; advancers: DisplayName[] }
+export interface DisplayName { displayName: string; displayName2?: string }
+export interface IntroRow { rank: number; displayName: string; displayName2?: string; plate: PlateKey }
 
-export interface DisplayR1Row { rank: number; displayName: string; plate: PlateKey }
+export interface DisplayR1Row { rank: number; displayName: string; displayName2?: string; plate: PlateKey }
 
 export interface DisplayPayload {
   v: 1;

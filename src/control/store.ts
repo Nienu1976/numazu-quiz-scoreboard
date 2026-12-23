@@ -9,6 +9,8 @@ import { getMode, storageKeyOf } from './mode';
 
 export interface Player {
   id: string; entryNo: number; displayName: string; affiliation: string;
+  /** 表示名の2行目（本名を使う人の「名前」）。古いデータには無い */
+  displayName2?: string;
   realName: string; kana: string; contact: string; absent: boolean;
 }
 export type Tab = 'players' | 'r1' | 'r2' | 'r3' | 'exr' | 'sf' | 'f';
@@ -52,7 +54,9 @@ export function normalizeData(raw: unknown): AppData | null {
   const players = d.players.map((p) => {
     const o = p as Player & { ki?: string }; // 旧データ（卒業期 ki）→ 所属 affiliation
     const { ki, ...rest } = o;
-    return { ...rest, affiliation: o.affiliation ?? ki ?? '' };
+    const out = { ...rest, affiliation: o.affiliation ?? ki ?? '' };
+    if (typeof out.displayName2 !== 'string') delete out.displayName2;
+    return out;
   });
   return { ...emptyData(), ...d, players };
 }
@@ -68,6 +72,10 @@ export function saveData(d: AppData, storage: Pick<Storage, 'setItem'> = localSt
 }
 
 // ---- 参加者 ----
+/** 表示画面へ送る名前（2行目は有る人だけ） */
+export const namesOf = (p: Player | undefined) => ({ displayName: p?.displayName ?? '', ...(p?.displayName2 ? { displayName2: p.displayName2 } : {}) });
+/** 操作画面・記録CSV用の1行表記 */
+export const fullName = (p: { displayName: string; displayName2?: string }) => (p.displayName2 ? `${p.displayName} ${p.displayName2}` : p.displayName);
 export const r1Finalized = (d: AppData) => d.r1Events.some((e) => e.type === 'finalize');
 
 export function addPlayers(d: AppData, list: ParsedPlayer[]): AppData {
@@ -76,7 +84,7 @@ export function addPlayers(d: AppData, list: ParsedPlayer[]): AppData {
   const added: Player[] = list.map((p) => ({ ...p, id: `p${no}`, entryNo: no++, absent: false }));
   return { ...d, nextNo: no, players: [...d.players, ...added] };
 }
-export function updatePlayer(d: AppData, id: string, patch: Partial<Pick<Player, 'displayName' | 'affiliation' | 'realName' | 'kana' | 'contact' | 'absent'>>): AppData {
+export function updatePlayer(d: AppData, id: string, patch: Partial<Pick<Player, 'displayName' | 'displayName2' | 'affiliation' | 'realName' | 'kana' | 'contact' | 'absent'>>): AppData {
   if (patch.absent !== undefined && r1Finalized(d)) return d;
   return { ...d, players: d.players.map((p) => (p.id === id ? { ...p, ...patch } : p)) };
 }

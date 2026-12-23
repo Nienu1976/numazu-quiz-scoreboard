@@ -3,6 +3,7 @@
  * - 既存の関数名・引数・userData(setText, setWave)を維持しつつ quality: 'high'|'low' を追加。
  * - HarborPBR が未定義の場合はここで初期化する（index.ts 無変更で本番動作させるため）。
  */
+import { drawName } from '../../name';
 (function (global) {
   'use strict';
 
@@ -285,18 +286,19 @@
 
     // 名前文字
     const mainText = name || '優勝者名';
-    let fontSize = Math.round(w * 0.13);
-    ctx.font = `400 ${fontSize}px "Dela Gothic One", sans-serif`;
     const maxTextW = boxW - 64;
-    while (ctx.measureText(mainText).width > maxTextW && fontSize > 24) {
-      fontSize -= 2;
-      ctx.font = `400 ${fontSize}px "Dela Gothic One", sans-serif`;
-    }
     ctx.fillStyle = '#101010';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const textY = subtitle ? boxY + boxH * 0.43 : boxY + boxH * 0.5;
-    ctx.fillText(mainText, boxX + boxW * 0.5, textY);
+    // 2行名は改行区切りで届く。全角4文字までは基準の大きさのまま
+    drawName(ctx, mainText, {
+      x: boxX + boxW * 0.5, maxW: maxTextW,
+      font: (s) => `400 ${s}px "Dela Gothic One", sans-serif`,
+      one: { size: Math.round(w * 0.13), y: textY },
+      // 2行は下が看板に隠れるので上に寄せる
+      two: { size: Math.round(w * 0.1), y: [boxY + boxH * 0.19, boxY + boxH * 0.43] }
+    });
 
     if (subtitle) {
       let subSize = Math.round(w * 0.058);

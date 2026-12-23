@@ -20,7 +20,7 @@ import { buildPayload } from './payload';
 import {
   backupFileName, csvFileName, download, eventsCsv, exportBackup, listSnapshots, parseBackup, saveSnapshot, type Snapshot,
 } from './backup';
-import {
+import { fullName,
   addPlayers, defaultGroupCount, moveInOrder, playOrder, r2QuestionNo, emptyData, loadData, makeGroups, r1Dispatch, r1Finalized, r1State, r1Undo,
   r1Unfinalize, r2Dispatch, r2State, r2Undo, r2Unfinalize, removePlayer, resetGroups, saveData, swapSeats,
   updatePlayer, calcUnits, lastJudgedQno, r2Key, uDispatch, uState, type AppData, type Tab,
@@ -170,6 +170,7 @@ function viewPlayers(): string {
   const rows = data.players.map((p) => `<tr class="${p.absent ? 'dim' : ''}">
     <td class="num">${p.entryNo}</td>
     <td><input type="text" data-chg="pl" data-id="${p.id}" data-f="displayName" value="${esc(p.displayName)}"></td>
+    <td><input type="text" data-chg="pl" data-id="${p.id}" data-f="displayName2" value="${esc(p.displayName2 ?? '')}" style="width:7em" aria-label="表示名2"></td>
     <td><input type="text" data-chg="pl" data-id="${p.id}" data-f="affiliation" value="${esc(p.affiliation)}" style="width:7em"></td>
     <td class="priv"><input type="text" data-chg="pl" data-id="${p.id}" data-f="realName" value="${esc(p.realName)}"></td>
     <td class="priv">${esc(p.kana)}</td><td class="priv">${esc(p.contact)}</td>
@@ -180,11 +181,12 @@ function viewPlayers(): string {
     <div class="row">
       <label class="btn navy" title="エントリー用Googleフォームの回答CSV（キャンセル行・重複・定員を自動処理）">Googleフォームの回答CSVを読み込む<input type="file" id="gform" accept=".csv,text/csv,.txt" hidden ${fin ? 'disabled' : ''}></label>
       <label class="btn navy">CSVを読み込む<input type="file" id="csv" accept=".csv,text/csv,.txt" hidden ${fin ? 'disabled' : ''}></label>
-      <span class="note">列: 氏名, 表示名, 所属, ふりがな, 連絡先（1行目が見出しでも無くても可。UTF-8/Shift_JIS）。読み込みは追加されます</span>
+      <span class="note">列: 氏名, 表示名, 所属, ふりがな, 連絡先（1行目が見出しでも無くても可。見出しに「表示名2」があれば画面の2行目になります。UTF-8/Shift_JIS）。読み込みは追加されます</span>
     </div>
  ${gformMsg ? `<div class="warn-box">${gformMsg}</div>` : ''}
     <form id="addf" class="row" style="margin-top:10px">
-      <input type="text" name="displayName" placeholder="表示名（必須）" required>
+      <input type="text" name="displayName" placeholder="表示名（必須。本名なら名字）" required>
+      <input type="text" name="displayName2" placeholder="表示名2（本名なら名前）">
       <input type="text" name="affiliation" placeholder="所属" size="10">
       <input type="text" name="realName" placeholder="本名（運営のみ）">
       <input type="text" name="kana" placeholder="ふりがな（運営のみ）">
@@ -195,8 +197,8 @@ function viewPlayers(): string {
   </div>
   <div class="panel"><h2>参加者一覧（${data.players.length}人 / 欠席${data.players.filter((p) => p.absent).length}人）</h2>
     <p class="note">本名・ふりがな・連絡先は操作画面だけに表示されます。表示画面には送られません。</p>
-    <div class="scroll"><table><thead><tr><th>受付</th><th>表示名</th><th>所属</th><th class="priv">本名（操作画面だけ）</th><th class="priv">ふりがな</th><th class="priv">連絡先</th><th></th><th></th></tr></thead>
-    <tbody>${rows || '<tr><td colspan="8">まだ参加者がいません。CSVを読み込むか、手動で追加してください。</td></tr>'}</tbody></table></div>
+    <div class="scroll"><table><thead><tr><th>受付</th><th>表示名（1行目）</th><th>表示名2（2行目）</th><th>所属</th><th class="priv">本名（操作画面だけ）</th><th class="priv">ふりがな</th><th class="priv">連絡先</th><th></th><th></th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="9">まだ参加者がいません。CSVを読み込むか、手動で追加してください。</td></tr>'}</tbody></table></div>
     <div class="row" style="margin-top:10px"><button class="btn danger" data-act="reset-all">全データを消去</button></div>
   </div>`;
 }
@@ -215,13 +217,13 @@ function viewR1(): string {
     const tieCell = tied
       ? TIE_FIELDS.map((f) => `<label class="tiein">${f.label}<input type="number" data-chg="tie" data-id="${p.id}" data-f="${f.field}" min="${f.field === 'rps' ? 1 : 0}" max="999" step="1" value="${s.tieInputs[p.id]?.[f.field] ?? ''}" ${fin ? 'disabled' : ''}></label>`).join('')
       : '';
-    return `<tr class="${p.absent ? 'dim' : ''}"><td class="num">${p.entryNo}</td><td>${esc(p.displayName)}</td><td>${esc(p.affiliation)}</td>
+    return `<tr class="${p.absent ? 'dim' : ''}"><td class="num">${p.entryNo}</td><td>${esc(fullName(p))}</td><td>${esc(p.affiliation)}</td>
       <td>${p.absent ? '欠席' : `<input type="number" class="score" data-chg="score" data-id="${p.id}" data-i="${i}" min="0" max="100" step="1" value="${s.scores[p.id] ?? ''}" ${fin ? 'disabled' : ''}>`}</td>
       <td class="num" style="font-size:20px">${r ?? ''}</td>
       <td>${pl ? `<span class="plate ${pl}">${PLATE_JA[pl]}</span>` : ''}</td>
       <td class="tiecell">${tieCell}</td></tr>`;
   }).join('');
-  const unres = rk.unresolved.map((u) => `<li>${u.rank}位〜${u.rank + u.playerIds.length - 1}位の同点（${u.playerIds.map((id) => esc(data.players.find((p) => p.id === id)?.displayName ?? id)).join('・')}）が未解決: ${u.reason}${u.boundary ? '【プレート境界をまたぎます】' : ''}</li>`).join('');
+  const unres = rk.unresolved.map((u) => `<li>${u.rank}位〜${u.rank + u.playerIds.length - 1}位の同点（${u.playerIds.map((id) => { const p = data.players.find((q) => q.id === id); return esc(p ? fullName(p) : id); }).join('・')}）が未解決: ${u.reason}${u.boundary ? '【プレート境界をまたぎます】' : ''}</li>`).join('');
   return `
   <div class="panel"><h2>1R 100問ペーパー 点数入力</h2>
     <div class="row stickybar">
@@ -248,7 +250,7 @@ function viewR2(): string {
   }
   const gi = Math.min(data.ui.group, data.groups.length - 1);
   const nameOf = (id: string) => data.players.find((p) => p.id === id);
-  const label = (id: string) => nameOf(id)?.displayName ?? id;
+  const label = (id: string) => { const p = nameOf(id); return p ? fullName(p) : id; };
   const evs = data.r2Events[gi];
   const gtabs = data.groups.map((_, i) => `<button data-act="group" data-g="${i}" aria-selected="${i === gi}">第${i + 1}組</button>`).join('');
   const seatOpts = data.groups.flatMap((g, gx) => g.map((id, sx) => `<option value="${gx},${sx}">第${gx + 1}組 席${sx + 1} ${esc(label(id))}</option>`)).join('');
@@ -356,7 +358,7 @@ app.addEventListener('change', async (e) => {
       const before = data.players.length;
       const next = addPlayers(data, r.players);
       gformMsg = `<b>${next.players.length - before}人を追加</b>（取消 ${r.cancelledCount}件 / キャンセル待ち ${r.waitlist.length}人）`
-        + (r.waitlist.length ? `<br>キャンセル待ち: ${r.waitlist.map((w) => esc(w.displayName)).join('、')}` : '')
+        + (r.waitlist.length ? `<br>キャンセル待ち: ${r.waitlist.map((w) => esc(fullName(w))).join('、')}` : '')
         + (r.warnings.length ? `<ul>${r.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : '');
       set(next);
     } catch (err) { alert(`読み込めませんでした: ${(err as Error).message}`); }
@@ -413,7 +415,7 @@ app.addEventListener('submit', (e) => {
   e.preventDefault();
   const fd = new FormData(f);
   const g = (k: string) => String(fd.get(k) ?? '').trim();
-  set(addPlayers(data, [{ displayName: g('displayName'), affiliation: g('affiliation'), realName: g('realName'), kana: g('kana'), contact: g('contact') }]));
+  set(addPlayers(data, [{ displayName: g('displayName'), ...(g('displayName2') ? { displayName2: g('displayName2') } : {}), affiliation: g('affiliation'), realName: g('realName'), kana: g('kana'), contact: g('contact') }]));
 });
 
 render();

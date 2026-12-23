@@ -27,7 +27,7 @@
 .rnd .chip{font:400 1.15em "Dela Gothic One",sans-serif;padding:.35em .45em;border:.15em solid #000;white-space:nowrap}
 .rnd .chip.sel{background:var(--ki);color:var(--ink)}
 .rnd .chip.top{background:var(--shiro);color:var(--aka)}
-.rnd .nm{font:400 2.2em "Dela Gothic One",sans-serif;padding:.5em .36em 0;white-space:nowrap;overflow:hidden;letter-spacing:-.02em}
+.rnd .nm{flex:none;display:flex;flex-direction:column;justify-content:center;height:2.3em;font:400 2.2em "Dela Gothic One",sans-serif;padding:0 .36em;white-space:nowrap;overflow:hidden;letter-spacing:-.02em}
 .rnd .ki{font:700 1.2em "BIZ UDPGothic",sans-serif;padding:.45em .67em 0;color:#5a5244}
 .rnd .tag{margin:auto .8em .8em;background:var(--koku);color:var(--chalk);min-height:7em;display:flex;align-items:center;justify-content:space-between;padding:0 .9em;gap:.6em}
 .rnd .num{font:900 6.2em "Big Shoulders Stencil Display",sans-serif;white-space:nowrap}
@@ -83,7 +83,8 @@
 .rnd .slots{display:grid;grid-template-columns:1fr 1fr;gap:.4cqw;padding:0 1cqw 1cqw;flex:1;grid-auto-rows:minmax(0,1fr)}
 .rnd .slot{border:.18cqw dashed #5d6e63;display:flex;align-items:center;gap:.5cqw;padding:0 .5cqw;color:#5d6e63;font:900 1.5cqw "Big Shoulders Stencil Display",sans-serif}
 .rnd .slot.f{border:.18cqw solid #000;background:var(--kinari);color:var(--ink);border-left:.6cqw solid var(--pc)}
-.rnd .slot.f span{font:400 1.2cqw "Dela Gothic One",sans-serif;white-space:nowrap;overflow:hidden}
+.rnd .slot.f .pname{flex:1;align-self:stretch;font:400 1.2cqw "Dela Gothic One",sans-serif}
+.rnd .slot.f .pname.two .nl{font-size:.78em}
 .rnd .slot.new{outline:.3cqw solid var(--ki)}
 .rnd .pr{--pc:var(--p-r)}
 .rnd .pb{--pc:var(--p-b)}
@@ -133,7 +134,7 @@
 .rnd .band-end{position:absolute;left:0;right:0;top:40%;height:11cqw;background:var(--aka);color:var(--shiro);display:flex;align-items:center;justify-content:center;font:400 4.6cqw "Dela Gothic One",sans-serif;border-block:.6cqw solid var(--shiro);z-index:10}
 .rnd .msg{display:grid;place-items:center;height:100%;font:400 3cqw "Dela Gothic One",sans-serif;color:var(--kinari2)}
 .rnd .adv{display:flex;flex-wrap:wrap;gap:1cqw;align-content:flex-start}
-.rnd .adv span{background:var(--kinari);color:var(--ink);font:400 2.2cqw "Dela Gothic One",sans-serif;padding:1cqw 1.4cqw;border-left:.8cqw solid var(--aka)}
+.rnd .adv>.pname{width:17cqw;height:6.2cqw;background:var(--kinari);color:var(--ink);font:400 2.2cqw "Dela Gothic One",sans-serif;padding:0 .8cqw;border-left:.8cqw solid var(--aka)}
 .rnd .spin{position:absolute;inset:0;z-index:12;background:rgba(14,34,64,.55);pointer-events:none}
 .rnd .spin i{width:12cqw;height:12cqw;border:1.4cqw solid var(--shiro);border-top-color:var(--ki);border-radius:50%;animation:rspin .6s linear infinite}
 .rnd .timer b.up{color:var(--aka)}

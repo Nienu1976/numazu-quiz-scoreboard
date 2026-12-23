@@ -90,3 +90,6 @@
 - 未対応: 1R同点の手動並べ替えUI（エンジンは対応済み）、3R以降・ExR・SF・F、SDの対象者選択（エンジン規約どおり自動）、CSV書き出し。
 - バックアップ（control-dev, 12/01）: `src/control/backup.ts`。JSON書き出し/読み込み・確定ごとのIndexedDB自動バックアップ（8世代）・記録CSV。ヘッダーに常設。
 - 3R〜F（control-dev, 12/01）: `src/control/{flow,stages}.ts`。段階ごとにユニットを作成し通し問題番号を連結。通しE2E: `e2e/rehearsal-flow.cjs`。任意の人を選ぶSDは未対応。
+
+## 名前の2行表示（表示画面実装担当, 2026-12-23）
+- [x] 表示名2（CSV・操作画面・表示画面の全箇所）、名前サイズの統一、2Rリーチ表示の移動。E2E: `e2e/name-flow.cjs`

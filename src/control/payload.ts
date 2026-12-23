@@ -3,7 +3,7 @@ import { currentQuestionNo, rank1R, remainingMs, replayTimer, selectorOf } from 
 import type { DisplayCourse, DisplayPayload, DisplayRoundSeat, DisplaySeat } from '../shared/protocol';
 import { COURSES, COURSE_NAME, courseDone, courseState, exr1Advancers, exr1State } from './flow';
 import { selectedKey, TAB_STAGE } from './stages';
-import { calcUnits, r1Finalized, r1State, r2Key, r2QuestionNo, r2State, type AppData } from './store';
+import { calcUnits, namesOf, r1Finalized, r1State, r2Key, r2QuestionNo, r2State, type AppData } from './store';
 
 export function buildPayload(d: AppData, now = Date.now()): DisplayPayload {
   const byId = new Map(d.players.map((p) => [p.id, p]));
@@ -15,7 +15,7 @@ export function buildPayload(d: AppData, now = Date.now()): DisplayPayload {
       const seatNoOf = (id: string) => s.seats.find((x) => x.playerId === id)?.seatNo ?? 0;
       const seats: DisplaySeat[] = s.seats.map((x) => ({
         seatNo: x.seatNo,
-        displayName: byId.get(x.playerId)?.displayName ?? '',
+        ...namesOf(byId.get(x.playerId)),
         plate: rk.plates[x.playerId] ?? null,
         status: x.status, o: x.o, x: x.x, winOrder: x.winOrder,
         isHolder: s.holder === x.playerId,
@@ -45,7 +45,7 @@ export function buildPayload(d: AppData, now = Date.now()): DisplayPayload {
       const seatNoOf = (id: string) => s.seats.find((x) => x.playerId === id)?.seatNo ?? 0;
       const selector = s.kind === '3R-C' && s.phase === 'main' ? selectorOf(s) : null;
       const seats: DisplayRoundSeat[] = s.seats.map((x) => ({
-        seatNo: x.seatNo, displayName: byId.get(x.playerId)?.displayName ?? '',
+        seatNo: x.seatNo, ...namesOf(byId.get(x.playerId)),
         plate: rk.plates[x.playerId] ?? null, status: x.status, o: x.o, x: x.x, winOrder: x.winOrder, isHolder: false,
         score: x.score, c: x.c, w: x.w, rest: x.rest, isSelector: selector === x.playerId,
       }));
@@ -69,7 +69,7 @@ export function buildPayload(d: AppData, now = Date.now()): DisplayPayload {
     if (stage === 'r3') {
       const cs = courseState(d);
       if (cs) {
-        const who = (id: string) => ({ displayName: byId.get(id)?.displayName ?? '' });
+        const who = (id: string) => namesOf(byId.get(id));
         const course: DisplayCourse = {
           capacity: cs.capacity, chosenCount: Object.keys(cs.chosen).length, total: cs.order.length,
           current: cs.current as DisplayCourse['current'], done: courseDone(d), overflow: cs.overflow as DisplayCourse['overflow'],
@@ -84,7 +84,7 @@ export function buildPayload(d: AppData, now = Date.now()): DisplayPayload {
     if (stage === 'exr') {
       const es = exr1State(d);
       if (es) {
-        return { v: 1, at: now, stage: 'exr1', exr1: { finalized: es.finalized, advancers: es.finalized ? exr1Advancers(d).map((id) => ({ displayName: byId.get(id)?.displayName ?? '' })) : [] } };
+        return { v: 1, at: now, stage: 'exr1', exr1: { finalized: es.finalized, advancers: es.finalized ? exr1Advancers(d).map((id) => namesOf(byId.get(id))) : [] } };
       }
     }
   }
@@ -96,7 +96,7 @@ export function buildPayload(d: AppData, now = Date.now()): DisplayPayload {
         finalized: fin,
         rows: fin
           ? rk.order.map((id) => ({
-              rank: rk.ranks[id]!, displayName: byId.get(id)!.displayName, plate: rk.plates[id]!,
+              rank: rk.ranks[id]!, ...namesOf(byId.get(id)), plate: rk.plates[id]!,
             }))
           : [],
       },

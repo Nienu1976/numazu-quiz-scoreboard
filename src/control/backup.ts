@@ -1,6 +1,6 @@
 // バックアップ（JSON書き出し/読み込み）、記録CSV、IndexedDB の自動バックアップ世代管理。
 import { getMode, idbNameOf } from './mode';
-import { normalizeData, type AppData } from './store';
+import { fullName, normalizeData, type AppData } from './store';
 
 export const BACKUP_APP = 'numazu-quiz-control';
 export const KEEP_GENERATIONS = 8;
@@ -38,7 +38,7 @@ const OP: Record<string, string> = {
 
 const TIE_LABEL: Record<string, string> = { half: '前半得点', streak1: '第1連答', streak2: '第2連答', rps: 'じゃんけん' };
 export function eventsCsv(d: AppData): string {
-  const name = (id?: string) => d.players.find((p) => p.id === id)?.displayName ?? id ?? '';
+  const name = (id?: string) => { const p = d.players.find((q) => q.id === id); return p ? fullName(p) : id ?? ''; };
   const rows: unknown[][] = [['通番', 'ラウンド', '組', '操作', '対象（表示名）', '点数']];
   let n = 0;
   const add = (round: string, group: string, evs: AppData['r1Events']) => evs.forEach((e) => {
