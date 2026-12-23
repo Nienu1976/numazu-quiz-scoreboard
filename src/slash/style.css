@@ -30,6 +30,10 @@ button{font:inherit;cursor:pointer}
 .text .ch:active{background:var(--p-y)}
 .text .sl{display:inline-block;width:.5em;height:1.7em;margin:2px 0;background:var(--aka);color:var(--aka);overflow:hidden;vertical-align:top;transform:skewX(-18deg)}
 .text .empty{font-size:16px;color:#555;line-height:1.6}
+.ans{margin-top:6px;background:var(--ink);color:var(--shiro);border:3px solid #000;padding:8px 10px;font-size:clamp(18px,4.8vw,24px);font-weight:700;line-height:1.4;word-break:break-all}
+.ans:empty{display:none}
+.ans .al{color:var(--p-y);margin-right:.4em}
+.ans .none{font-size:14px;font-weight:400;color:var(--kinari2)}
 .rec{min-height:26px;margin:8px 0;font-size:14px;color:var(--kinari2)}
 .rec b{color:var(--sig)}
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}

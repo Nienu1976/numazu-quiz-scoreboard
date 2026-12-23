@@ -22,6 +22,7 @@ app.innerHTML = `
 </div>
 <div class="follow" id="follow"></div>
 <div class="text" id="text"></div>
+<div class="ans" id="ans"></div>
 <div class="rec" id="rec"></div>
 <div class="acts">
   <button type="button" data-act="undo" id="bUndo">やり直し（記録を消す）</button>
@@ -92,6 +93,8 @@ function renderQuestion() {
       $('text').innerHTML = (p === 0 ? sl : '') + cs.map((c, i) => `<button type="button" class="ch ${i < p ? 'r' : ''}" data-i="${i}">${esc(c)}</button>${i + 1 === p ? sl : ''}`).join('');
     }
   }
+  const ans = text === null ? undefined : store.answers.get(qno);
+  $('ans').innerHTML = ans ? `<span class="al">A.</span>${esc(ans)}` : text === null ? '' : '<span class="none">解答なし（問題文ファイルに解答の列がありません）</span>';
   $('rec').innerHTML = rec ? `<b>記録済み</b>　${esc(insertSlash(rec.text, rec.pos))}` : text === null ? '' : '読まれたところまでの最後の文字をタップ。もう一度タップすると、やり直せます';
   const has = text !== null;
   ($('bFull') as HTMLButtonElement).disabled = !has;
