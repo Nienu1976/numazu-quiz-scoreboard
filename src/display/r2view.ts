@@ -30,7 +30,7 @@ export interface R2View {
   setActive(on: boolean): void;
 }
 
-export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flash: HTMLElement, hud: { label: HTMLElement; left: HTMLElement; config?: (kind: string, questionNo: number) => void }): R2View {
+export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flash: HTMLElement, hud: { label: HTMLElement; left: HTMLElement; config?: (kind: string, questionNo: number) => void; onEndBand?: () => void }): R2View {
   const reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const lite = reducedMotion || /[?&]lite=1/.test(location.search); // 軽量: アニメ即時（確認用・動きを減らす設定）
   setHarborQuality(lite ? 'low' : 'high'); // 造形の画質を軽量モードに連動
@@ -183,7 +183,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     scene.position.set(0, 0, 0);
     S.forEach((_, i) => immediate(i));
     flash.style.visibility = doneNow ? 'visible' : 'hidden';
-    if (doneNow) flash.textContent = `${hud.label.dataset.group ?? ''} 終了`;
+    if (doneNow) { flash.textContent = `${hud.label.dataset.group ?? ''} 終了`; hud.onEndBand?.(); }
   }
 
   /* ---- 演出（mock と同一） ---- */
@@ -234,6 +234,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
       .to(rig.motionGroup.position, { z: 0, duration: 0.45, ease: 'elastic.out(1.2, 0.35)' }, '<');
   }
   function endShow() {
+    hud.onEndBand?.(); // セット結果画面への切り替えは、帯が出てから数える
     flash.textContent = `${hud.label.dataset.group ?? ''} 終了`;
     flash.style.visibility = 'visible';
     if (!fast()) G.fromTo(flash, { scaleY: 0 }, { scaleY: 1, duration: 0.4, ease: 'back.out(2)' });

@@ -3,7 +3,7 @@ import { rank1R, remainingMs, replayTimer, selectorOf } from '../engine';
 import type { DisplayCourse, DisplayPayload, DisplayRoundSeat, DisplaySeat } from '../shared/protocol';
 import { COURSES, COURSE_NAME, courseDone, courseState, exr1Advancers, exr1State } from './flow';
 import { selectedKey, TAB_STAGE } from './stages';
-import { calcUnits, r1Finalized, r1State, r2QuestionNo, r2State, type AppData } from './store';
+import { calcUnits, r1Finalized, r1State, r2Key, r2QuestionNo, r2State, type AppData } from './store';
 
 export function buildPayload(d: AppData, now = Date.now()): DisplayPayload {
   const byId = new Map(d.players.map((p) => [p.id, p]));
@@ -30,6 +30,7 @@ export function buildPayload(d: AppData, now = Date.now()): DisplayPayload {
           sdPlayers: (s.sd?.players ?? s.sdPending?.players ?? []).map(seatNoOf),
           finalRanking: s.finalRanking ? s.finalRanking.map(seatNoOf) : null,
           ...(s.sd && !s.sd.finished ? { sdRemaining: s.sd.maxQuestions - s.sd.questionCount } : {}),
+          ...(d.ui.resultClosed === r2Key(gi) ? { resultClosed: true } : {}),
         },
       };
     }
@@ -59,6 +60,7 @@ export function buildPayload(d: AppData, now = Date.now()): DisplayPayload {
           seats, sdPlayers: (s.sd?.players ?? s.sdPending?.players ?? []).map(seatNoOf),
           finalRanking: s.finalRanking ? s.finalRanking.map(seatNoOf) : null,
           ...(s.sd && !s.sd.finished ? { sdRemaining: s.sd.maxQuestions - s.sd.questionCount } : {}),
+          ...(d.ui.resultClosed === c.ref.key ? { resultClosed: true } : {}),
           ...(s.kind === '3R-C' ? { envelopes: s.envelopes.map((e) => ({ id: e.id, questionNo: e.questionNo, initial: e.initial, used: e.used, current: e.id === s.currentEnvelope })) } : {}),
           ...(s.kind === 'SF' ? { timer: { started: t.started, running: t.running && !s.timeUp, timeUp: s.timeUp, inputClosed: s.inputClosed, remainingMs: s.timeUp ? 0 : remainingMs(t, now), sentAt: now } } : {}),
         },

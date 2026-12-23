@@ -3,6 +3,7 @@
 // 消す: 7秒後（または次の問題の判定・画面の切り替え）にアイリスアウト。
 import type { SlashCue } from '../shared/protocol';
 import { charsOf } from '../slash/text';
+import { fitLines, lineCount, type FitPass } from './fitText';
 
 /** 帯を出しておく時間（この時間でアイリスアウトして消す） */
 export const SLASH_MAX_MS = 7_000;
@@ -48,14 +49,15 @@ export class SlashBandState {
 /** 解答の文字の大きさ（cqw）。長い解答は小さくして2行まで */
 export const answerFontCqw = (len: number): number => (len <= 30 ? 2.6 : len <= 60 ? 2.1 : 1.6);
 
-/** 文字数に応じて文字の大きさを決める（stage の幅 cqw 基準）。長い問題文でも最大3行に収める */
-export function slashFontCqw(len: number): number {
-  if (len <= 24) return 3.6;
-  if (len <= 48) return 3.2;
-  if (len <= 80) return 2.6;
-  if (len <= 110) return 2.2;
-  return 1.9;
-}
+/** 問題文の文字の最大の大きさ（stage の幅 cqw 基準）。ここから実寸を測って縮める（fitText） */
+export const SLASH_FONT_MAX = 3.6;
+
+/** 問題文: まず2行（2.4cqwまで）、無理なら3行（1.9cqwまで）、それ以上の長文だけ4行以上。切らない・省略しない */
+export const QUESTION_PASSES: FitPass[] = [{ lines: 2, min: 2.4 }, { lines: 3, min: 1.9 }, { lines: 5, min: 1.2 }];
+/** 解答: まず1行、無理なら2行 */
+export const ANSWER_PASSES: FitPass[] = [{ lines: 1, min: 2.0 }, { lines: 2, min: 1.8 }, { lines: 3, min: 1.2 }];
+/** 帯の高さの上限（stage の幅に対する割合。画面の高さの約28%） */
+export const SLASH_MAX_H = 0.16;
 
 export interface SlashBandView { el: HTMLElement; update(now: number): void; onQuestion(qno: number): void; onCue(cue: SlashCue, now: number): void }
 
@@ -72,6 +74,19 @@ export function createSlashBand(stage: HTMLElement, state = new SlashBandState()
   if (/[?&]lite=1/.test(location.search)) document.body.classList.add('lite'); // 軽量モード: アニメなし（r2view.ts と同じ判定）
   const rd = el.querySelector<HTMLElement>('.sb-read')!, rest = el.querySelector<HTMLElement>('.sb-rest')!, qa = el.querySelector<HTMLElement>('.sb-qa')!, ans = el.querySelector<HTMLElement>('.sb-ans')!, atext = el.querySelector<HTMLElement>('.sb-atext')!;
   let shown: SlashCue | null = null;
+  const body = el.querySelector<HTMLElement>('.sb-body')!;
+  /** 帯を表示状態にしてから呼ぶ（実寸を測るため） */
+  const fit = () => {
+    if (!shown) return;
+    const fits = (box: HTMLElement, lines: number) => lineCount(box) <= lines && box.scrollWidth <= box.clientWidth + 1;
+    // 解答を先に決める（帯全体の高さに含まれるため）
+    if (ans.style.display !== 'none') fitLines(answerFontCqw(charsOf(shown.answer ?? '').length), ANSWER_PASSES, (size, lines) => { ans.style.fontSize = `${size}cqw`; return fits(atext, lines); });
+    fitLines(SLASH_FONT_MAX, QUESTION_PASSES, (size, lines) => {
+      qa.style.fontSize = `${size}cqw`;
+      return fits(body, lines) && el.offsetHeight <= stage.clientWidth * SLASH_MAX_H + 1;
+    });
+  };
+  void document.fonts?.ready.then(fit);
   let hideTimer: number | undefined;
   const noAnim = () => document.body.classList.contains('lite') || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches);
 
@@ -91,17 +106,18 @@ export function createSlashBand(stage: HTMLElement, state = new SlashBandState()
     const p = Math.min(c.pos, cs.length);
     rd.textContent = cs.slice(0, p).join('');
     rest.textContent = cs.slice(p).join('');
-    qa.style.fontSize = `${slashFontCqw(cs.length)}cqw`;
     const a = c.answer ?? '';
     atext.textContent = a;
     ans.style.display = a ? '' : 'none';
-    ans.style.fontSize = `${answerFontCqw(charsOf(a).length)}cqw`;
     el.classList.add('vis');
+    fit();
+    void document.fonts?.ready.then(fit); // この文の文字が読み込まれたら測り直す
     if (wasShown) { el.classList.add('open'); return; } // 開いたまま文だけ差し替え
     if (noAnim()) { el.classList.add('open'); return; }
     void el.offsetWidth; // 閉じた状態を確定させてから開く（アイリスイン）
     window.requestAnimationFrame(() => el.classList.add('open'));
   };
+  window.addEventListener('resize', fit);
   window.setInterval(() => update(Date.now()), 100);
   return {
     el, update,

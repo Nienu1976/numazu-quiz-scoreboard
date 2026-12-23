@@ -101,10 +101,10 @@ body{background:#000;color:var(--shiro);font:15px/1.4 "BIZ UDPGothic",sans-serif
 .slashband .sb-in{font-family:"BIZ UDPGothic",sans-serif;font-weight:700;line-height:1.35;letter-spacing:.02em;width:100%}
 .sb-qa{display:flex;align-items:flex-start;gap:.55em;font-size:2.6cqw}
 .sb-q{font:400 1.15em "Dela Gothic One",sans-serif;color:var(--aka);flex:none}
-.sb-body{flex:1;min-width:0;max-height:4.1em;overflow:hidden}
+.sb-body{flex:1;min-width:0;overflow-wrap:anywhere}
 .sb-ans{display:flex;align-items:flex-start;gap:.7em;margin-top:.5cqw;padding-top:.5cqw;border-top:.2cqw solid var(--ink);font-size:2.6cqw}
 .sb-ans b{flex:none;background:var(--aka);color:var(--shiro);font:400 .75em "Dela Gothic One",sans-serif;padding:0 .6em;margin-top:.12em}
-.sb-atext{flex:1;min-width:0;max-height:2.7em;overflow:hidden;font-weight:900}
+.sb-atext{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:900}
 .stage .slashband *{line-height:1.35}
 .sb-read{color:var(--ink);font-weight:900}
 .sb-rest{color:#8a806b;font-weight:700}

@@ -1,0 +1,44 @@
+/* セット結果画面。2Dは楕円・グラデーションなし。後方席から読める大きさ（cqw = 画面の幅基準） */
+.resv{position:absolute;inset:0;z-index:8;background:var(--ai);color:var(--ink);display:none;overflow:hidden}
+.resv.on{display:block}
+.stage.res-on .flash{visibility:hidden!important}
+.rv-hd{position:absolute;left:2cqw;right:2cqw;top:1.2cqw;height:6cqw;display:flex;align-items:center;gap:1.6cqw;border-bottom:.42cqw solid var(--aka);color:var(--shiro)}
+.rv-hd h1{margin:0;font:400 3.2cqw "Dela Gothic One",sans-serif;white-space:nowrap}
+.rv-hd p{margin:0;font:400 2.4cqw "Dela Gothic One",sans-serif;background:var(--shiro);color:var(--ink);padding:.6cqw 1.4cqw;border:.2cqw solid #000}
+.rv-body{position:absolute;left:2cqw;right:2cqw;top:8.4cqw;bottom:1.4cqw;display:grid;grid-template-columns:minmax(0,58fr) minmax(0,42fr);gap:1.8cqw}
+.rv-col{display:flex;flex-direction:column;gap:.7cqw;min-height:0}
+.rv-col h2{margin:0;display:flex;align-items:center;justify-content:space-between;height:3.8cqw;flex:none;padding:0 1.2cqw;font:400 2.2cqw "Dela Gothic One",sans-serif;background:var(--aka);color:var(--shiro);border:.2cqw solid #000}
+.rv-col h2 small{font-size:1.8cqw}
+.rv-col.lose h2{background:var(--sabi);color:var(--kinari)}
+.rv-col ol{list-style:none;margin:0;padding:0;flex:1;min-height:0;display:grid;grid-template-rows:repeat(var(--rows),minmax(0,7.6cqw));align-content:start;gap:.55cqw}
+.rv-col ol.two{grid-auto-flow:column;grid-template-columns:repeat(2,minmax(0,1fr))}
+.rv-row{display:flex;align-items:center;gap:1cqw;min-height:0;background:var(--shiro);border:.2cqw solid #000;padding-right:1cqw;overflow:hidden}
+.rv-rank{align-self:stretch;display:grid;place-items:center;flex:none;width:6cqw;font:900 5cqw "Big Shoulders Stencil Display",Impact,sans-serif;background:var(--koku);color:var(--chalk)}
+.rv-row.r .rv-rank{background:var(--p-r);color:var(--shiro)}
+.rv-row.b .rv-rank{background:var(--p-b);color:var(--shiro)}
+.rv-row.y .rv-rank{background:var(--p-y);color:var(--ink)}
+.rv-row.g .rv-rank{background:var(--p-g);color:var(--shiro)}
+.rv-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;font:400 4cqw "Dela Gothic One",sans-serif}
+.rv-row .rv-name{line-height:1.25}
+.rv-name.wrap{white-space:normal;overflow-wrap:anywhere}
+.rv-o,.rv-x,.rv-pts{flex:none;display:flex;align-items:baseline;justify-content:flex-end;gap:.3cqw;min-width:5.4cqw;font-style:normal}
+.rv-row i{font:700 2.8cqw "BIZ UDPGothic",sans-serif;font-style:normal}
+.rv-o b,.rv-x b,.rv-pts b{font:900 5cqw "Big Shoulders Stencil Display",Impact,sans-serif}
+.rv-o i{color:var(--ink)}
+.rv-x{color:var(--aka)}
+.rv-pts{min-width:6.6cqw;background:var(--koku);color:var(--chalk);padding:.3cqw .6cqw}
+/* 敗退は勝ち抜けより小さく */
+.rv-col.lose ol{grid-template-rows:repeat(var(--rows),minmax(0,5.4cqw))}
+.lose .rv-row{background:var(--kinari2);gap:.7cqw}
+.lose .rv-rank{width:3.8cqw;font-size:2.9cqw}
+.lose .rv-name{font-size:2.4cqw}
+.lose .rv-o,.lose .rv-x{min-width:3.6cqw}
+.lose .rv-row i{font-size:1.8cqw}
+.lose .rv-o b,.lose .rv-x b,.lose .rv-pts b{font-size:3cqw}
+.lose .rv-pts{min-width:4.4cqw}
+.haspts .rv-name{font-size:3.4cqw}
+.haspts .lose .rv-name{font-size:2.1cqw}
+.lose ol.two .rv-name{font-size:1.8cqw}
+.lose ol.two .rv-rank{width:2.8cqw;font-size:2.2cqw}
+.lose ol.two .rv-o,.lose ol.two .rv-x{min-width:2.6cqw}
+.lose ol.two .rv-o b,.lose ol.two .rv-x b{font-size:2.2cqw}

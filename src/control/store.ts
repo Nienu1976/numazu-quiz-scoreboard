@@ -35,7 +35,8 @@ export interface AppData {
   exr1Events: Event[];
   /** 3R-C の封筒（問題番号＋冒頭1単語） */
   envelopes: EnvelopeDef[];
-  ui: { tab: Tab; group: number; unit?: Record<string, string> };
+  /** resultClosed: 表示画面の「セット結果」を閉じたユニットの key */
+  ui: { tab: Tab; group: number; unit?: Record<string, string>; resultClosed?: string };
 }
 
 export const STORAGE_KEY = 'numazu-quiz-control-v1';

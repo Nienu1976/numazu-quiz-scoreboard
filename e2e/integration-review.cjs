@@ -71,6 +71,14 @@ const AFF = ['沼津東高OB', '静岡大学', '三島北高', '富士宮クイ�
   const unitButtons = (sel) => c.locator(sel);
   const ans = (ev, i = 0) => click(`[data-act=ans][data-ev=${ev}]:not([disabled])`, i);
   const finalizeUnit = async () => { await click('[data-act=finalize]'); };
+  // セット結果画面（帯のあと自動で出る）。勝ち抜けは左に大きく、敗退は右に小さく
+  const checkResult = async (id, winners, total) => {
+    let n = 0;
+    for (let i = 0; i < 250 && !(n = await d.locator('.resv.on .rv-row').count()); i++) await sleep(100);
+    const w = await d.locator('.resv.on .rv-col.win .rv-row').count();
+    check(w === winners && n === total, id, `セット結果画面（勝ち抜け${w}/${winners}人・全${n}/${total}人）`);
+    await shot(id, 300);
+  };
   const runUnit = async () => {
     await click('[data-act=rh-run]');
     for (let i = 0; i < 8 && !(await has('[data-act=finalize]')); i++) {
@@ -174,6 +182,7 @@ const AFF = ['沼津東高OB', '静岡大学', '三島北高', '富士宮クイ�
   await shot('2R_1組_終了', 1500);
   p = await lastPayload();
   check(p.r2.phase === 'done' && p.r2.winCount === 6, '2R-3', `第1組 終了・6人勝ち抜け（${p.r2.phase}, ${p.r2.winCount}）`);
+  await checkResult('RES-2R', 6, p.r2.seats.length);
   await finalizeUnit();
   const r2Final = [p.r2];
 
@@ -375,6 +384,7 @@ const AFF = ['沼津東高OB', '静岡大学', '三島北高', '富士宮クイ�
     r3Final.push(p.round);
     await shot(`3R_${kind}_終了`, 1500);
     check(p.round.phase === 'done' && p.round.winCount === 4, `3R-${kind}`, `${kind} 終了・4人勝ち抜け（${p.round.winCount}）`);
+    await checkResult(`RES-${kind}`, 4, p.round.seats.length);
     await finalizeUnit();
   }
 
@@ -393,6 +403,7 @@ const AFF = ['沼津東高OB', '静岡大学', '三島北高', '富士宮クイ�
   const exr2 = p.round;
   await shot('ExR2_終了', 1500);
   check(p.round.phase === 'done' && p.round.winCount === 2, 'EXR-2', `ExR p2 2人復活（${p.round.winCount}）`);
+  await checkResult('RES-ExR2', 2, p.round.seats.length);
   await finalizeUnit();
 
   // ---------- SF（奇偶の組分け・タイマー・タイムアップ・最後の1問） ----------
@@ -440,6 +451,8 @@ const AFF = ['沼津東高OB', '静岡大学', '三島北高', '富士宮クイ�
   }
   await shot('SF_1組_判定', 1500);
   check(await has('[data-act=finalize]'), 'SF-6', 'SF 第1組 判定確定 → 確定可能');
+  p = await lastPayload();
+  await checkResult('RES-SF', 2, p.round.seats.length);
   await finalizeUnit();
   await click('[data-act=unit-sel]', 1);
   await click('[data-act=timer][data-t=start]');

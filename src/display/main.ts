@@ -4,6 +4,8 @@ import './style.css';
 import { CHANNEL_NAME, type ChannelMessage, type DisplayCue, type DisplayPayload, type PlateKey } from '../shared/protocol';
 import { slashTargetOf } from '../shared/slashTarget';
 import { createSlashBand } from './slashBand';
+import { createResultView } from './resultView';
+import { resultModel } from './result';
 import { createR2View } from './r2view';
 import { CueGate, SlashGate } from './gate';
 import { createIntroView } from './intro';
@@ -54,7 +56,8 @@ function configHud(kind: string, _qn: number) {
   c.rules.forEach(([b, sp, k]) => { const d = document.createElement('div'); d.className = `rule ${k ?? ''}`; d.innerHTML = `<b>${b}</b><span>${sp}</span>`; rules.insertBefore(d, left); });
 }
 const hdEl = $('hd');
-const view = createR2View(stage, $<HTMLCanvasElement>('glCanvas'), $('flash'), { label: $('grp'), left: $('left'), config: configHud });
+const resultView = createResultView(stage);
+const view = createR2View(stage, $<HTMLCanvasElement>('glCanvas'), $('flash'), { label: $('grp'), left: $('left'), config: configHud, onEndBand: () => resultView.bandShown() });
 
 const PLATE_VAR: Record<PlateKey, string> = { red: 'var(--p-r)', blue: 'var(--p-b)', yellow: 'var(--p-y)', green: 'var(--p-g)' };
 const PLATE_JA: Record<PlateKey, string> = { red: '赤', blue: '青', yellow: '黄', green: '緑' };
@@ -100,6 +103,8 @@ function onState(p: DisplayPayload, cues?: DisplayCue[]) {
   try { slashBand.onQuestion(slashTargetOf(p).qno); } catch { /* スラッシュ帯の不具合で本体の表示を止めない */ }
   const d = gate.handle(p, cues);
   if (d.mode === 'ignore') return; // 再生済みの演出の重複受信
+  // セット結果画面: 終了の操作（groupEnd）なら帯のあとで、それ以外（再読み込み・組の切替など）はすぐに出す
+  try { resultView.update(resultModel(p), d.mode === 'play' && d.cues.some((c) => c.kind === 'groupEnd')); } catch { /* 結果画面の不具合で本体の表示を止めない */ }
   const R3D = new Set(['3R-A', '3R-B', 'ExR2', 'F', 'SF', '3R-C']);
   if (p.stage === 'round' && p.round && R3D.has(p.round.kind) && !/[?&]flat=1/.test(location.search)) {
     // 札が並ぶ画面は3D（2Rと同じ札・正面カメラ）。?flat=1 で2Dのフォールバック表示
@@ -124,7 +129,7 @@ function onState(p: DisplayPayload, cues?: DisplayCue[]) {
     // コース選択は 3D の桟橋（下段）＋2D HUD。それ以外の 2D 画面は3Dキャンバスを使わない
     if (p.course) { view.setActive(true); view.applyCourse(p.course, cues); }
     roundsView.el.classList.toggle('c3d', !!p.course);
-    if (p.round) roundsView.round(p.round, cues);
+    if (p.round) { roundsView.round(p.round, cues); if (p.round.phase === 'done') resultView.bandShown(); } // 2D表示の「終了」帯は即時に出る
     else if (p.course) roundsView.course(p.course, cues);
     else if (p.exr1) roundsView.exr1(p.exr1);
     return;

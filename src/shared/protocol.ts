@@ -23,6 +23,8 @@ export interface DisplayRound {
   seatsToWin: number; winCount: number; questionCount: number; questionNo: number;
   seats: DisplayRoundSeat[];
   sdPlayers: number[]; finalRanking: number[] | null;
+  /** 操作画面でセット結果画面を閉じた（盤面に戻す） */
+  resultClosed?: boolean;
   /** F の優勝演出の段（0=優勝発表の待機, 1=準優勝以下, 2=出航）。操作画面の「次へ」で進む */
   champStep?: number;
   /** サドンデス中の残り問題数（SD中のみ） */
@@ -72,6 +74,7 @@ export interface DisplayPayload {
     sdPlayers: number[]; // SD 対象の席番
     sdRemaining?: number; // サドンデス中の残り問題数
     finalRanking: number[] | null; // 席番の順位並び
+    resultClosed?: boolean; // 操作画面でセット結果画面を閉じた（盤面に戻す）
   };
 }
 

@@ -83,6 +83,19 @@ function statText(s: RoundState, x: RoundState['seats'][number]): string {
 }
 
 /** 名前/○/×の3行（席順固定・1クリック確定・1手戻す）。2R〜F共通 */
+/** セット終了後の表示画面の操作（結果画面を閉じる／出す、次の組へ）。決勝は優勝演出があるので出さない */
+function resultRow(d: AppData, key: string): string {
+  const units = calcUnits(d);
+  const me = units.find((u) => u.ref.key === key);
+  if (!me || me.state.kind === 'F') return '';
+  const same = units.filter((u) => u.ref.stage === me.ref.stage);
+  const next = same[same.findIndex((u) => u.ref.key === key) + 1];
+  const closed = d.ui.resultClosed === key;
+  return `<div class="row" data-result-row><span>表示画面: <b>${closed ? '盤面' : 'セット結果'}</b></span>
+    <button class="btn navy" data-act="result-toggle" data-u="${esc(key)}">${closed ? '結果画面を出す' : '結果画面を閉じて盤面に戻す'}</button>
+    ${next ? `<button class="btn" data-act="result-next" data-u="${esc(next.ref.key)}" data-stage="${next.ref.stage}">次へ（${esc(next.ref.label)}）</button>` : ''}</div>`;
+}
+
 export function pressPanel(d: AppData, key: string, rehearsal = false): string {
   const c = calcUnits(d).find((u) => u.ref.key === key);
   if (!c) return '';
@@ -122,7 +135,7 @@ export function pressPanel(d: AppData, key: string, rehearsal = false): string {
   if (blocker && !s.finalized) banner = `<div class="banner">前の「${esc(blocker.label)}」が終わってから入力できます（問題番号が重ならないよう、プレイ順で進めます）</div>`;
   else if (s.phase === 'needSD') banner = `<div class="banner">同点のためサドンデス（${s.sdPending!.players.map((id) => esc(label(d, id))).join('・')}で残り${s.sdPending!.slots}枠）　<button class="btn" data-act="sd-start" data-u="${k}">サドンデスを始める</button></div>`;
   else if (s.phase === 'sd') banner = `<div class="banner">サドンデス中（1○1×・残り${s.sd!.maxQuestions - s.sd!.questionCount}問）— 対象者: ${s.sd!.players.map((id) => esc(label(d, id))).join('・')}</div>`;
-  else if (s.phase === 'done') banner = `<div class="banner">${esc(c.ref.label)} 終了${fin ? '（確定済み）' : ''}　<span class="result">${(s.finalRanking ?? []).map((id, i) => `<span style="color:var(--ink)">${i + 1}. ${esc(label(d, id))}</span>`).join('')}</span></div>`;
+  else if (s.phase === 'done') banner = `<div class="banner">${esc(c.ref.label)} 終了${fin ? '（確定済み）' : ''}　<span class="result">${(s.finalRanking ?? []).map((id, i) => `<span style="color:var(--ink)">${i + 1}. ${esc(label(d, id))}</span>`).join('')}</span></div>${resultRow(d, key)}`;
   else if (s.kind === 'SF' && s.timeUp) banner = `<div class="banner">タイムアップ — ${s.inputClosed ? '入力を締め切りました。「判定確定」を押してください' : '読まれている問題が終わるまで入力できます。終わったら「判定確定」'}</div>`;
 
   const doneBtn = s.kind === 'SF' && s.phase === 'main' && s.timeUp
@@ -312,6 +325,11 @@ export function stageAct(d: AppData, act: string, el: HTMLElement): StageResult 
   switch (act) {
     case 'ord-unit': return { data: moveUnit(d, u!, Number(el.dataset.d) as -1 | 1) };
     case 'unit-sel': return { data: { ...d, ui: { ...d.ui, unit: { ...(d.ui.unit ?? {}), [el.dataset.stage!]: u! } } } };
+    case 'result-toggle': return { data: { ...d, ui: { ...d.ui, resultClosed: d.ui.resultClosed === u ? undefined : u } } };
+    case 'result-next': {
+      const m = /^2R:(\d+)$/.exec(u!);
+      return { data: { ...d, ui: m ? { ...d.ui, group: Number(m[1]) } : { ...d.ui, unit: { ...(d.ui.unit ?? {}), [el.dataset.stage!]: u! } } } };
+    }
     case 'ans': return ev({ type: el.dataset.ev as 'correct' | 'wrong', playerId: el.dataset.id! });
     case 'through': return ev({ type: 'through' });
     case 'abort': return ev({ type: 'abort' });

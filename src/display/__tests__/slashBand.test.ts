@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import slashBandSrc from '../slashBand.ts?raw';
 import mainSrc from '../main.ts?raw';
 import roundsSrc from '../rounds.ts?raw';
-import { SlashBandState, SLASH_MAX_MS, SLASH_IRIS_SHAPE, irisClip, slashFontCqw } from '../slashBand';
+import { SlashBandState, SLASH_MAX_MS, SLASH_IRIS_SHAPE, irisClip } from '../slashBand';
 import { SlashGate } from '../gate';
 import { slashTargetOf } from '../../shared/slashTarget';
 import { buildPayload } from '../../control/payload';
@@ -73,13 +73,6 @@ describe('SlashGate（二重再生しない）', () => {
   it('同じ ID は1回だけ', () => {
     const g = new SlashGate();
     expect(g.accept('a')).toBe(true); expect(g.accept('a')).toBe(false); expect(g.accept('b')).toBe(true);
-  });
-});
-
-describe('文字の大きさ', () => {
-  it('長いほど小さく、下限あり', () => {
-    expect(slashFontCqw(20)).toBeGreaterThan(slashFontCqw(100));
-    expect(slashFontCqw(500)).toBeGreaterThanOrEqual(1.9);
   });
 });
 

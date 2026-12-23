@@ -72,7 +72,9 @@ function set(next: AppData, cues?: DisplayCue[], snap?: string) {
 // 2Rの「操作1回」だけ、前後のスナップショットから演出イベントを作って一緒に送る（1手戻す・組切替・手動変更では作らない）
 function setWithCues(next: AppData) {
   const b = buildPayload(data), a = buildPayload(next);
-  set(next, [...buildCues(b.r2, a.r2), ...buildRoundCues(b.round, a.round)]);
+  const cues = [...buildCues(b.r2, a.r2), ...buildRoundCues(b.round, a.round)];
+  // セットが終わった操作では、以前の「結果画面を閉じた」状態を持ち越さない
+  set(cues.some((c) => c.kind === 'groupEnd') ? { ...next, ui: { ...next.ui, resultClosed: undefined } } : next, cues);
 }
 
 async function refreshSnaps() {
