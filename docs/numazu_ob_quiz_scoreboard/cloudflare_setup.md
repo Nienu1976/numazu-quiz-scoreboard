@@ -144,5 +144,6 @@ npm test
   - 注意: `wrangler.toml` があるプロジェクトでは、ダッシュボード/API で入れた平文の環境変数は無視される。平文は `[vars]`、秘密は secret に入れる
 - Cloudflare Access: チーム `koudaihai.cloudflareaccess.com`、アプリ `numazu-quiz-admin`（`/admin` と `/api/admin` を保護、セッション24時間）、ポリシー「運営のみ」でメールアドレス5件を許可（アドレスはここに書かない。Zero Trust → Access → Applications で確認・追加）。`CF_ACCESS_TEAM_DOMAIN`/`CF_ACCESS_AUD` は `wrangler.toml` の `[vars]`
   - ログイン方法はワンタイムPINのみ（ダッシュボードで設定: 統合→IDプロバイダーで追加、アプリの「ログイン方法」で Cloudflare を外しワンタイムPINのみ・インスタント認証）。APIトークンにはIdPの読み書き権限がない
-- 未設定: `SLASH_KEY_HASHES`、シート連携
+- スラッシュ中継: `SLASH_KEY_HASHES` を Pages の secret に設定（2026-12-23。値・合言葉は記録しない）。`SLASH_ALLOWED_ORIGINS` は既定（GitHub Pages と localhost）
+- 未設定: シート連携
 - 失敗した試み: クラウドセッションから `wrangler pages deploy` は不可。ネットワーク secret がアップロード用の一時JWTを上書きし `check-missing` が 8000013 で失敗するため。GitHub 連携に切り替えた
