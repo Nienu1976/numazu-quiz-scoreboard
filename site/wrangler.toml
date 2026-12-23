@@ -9,3 +9,7 @@ database_name = "numazu-entry"
 # ↓ D1 を作成したら、表示された database_id に書き換える（秘密情報ではない）。ローカル開発(--local)ではこのままで動く
 database_id = "16b4f01a-00c4-4958-adc3-d81065527557"
 migrations_dir = "migrations"
+
+[vars]
+# Turnstile の公開キー（秘密ではない）。秘密鍵 TURNSTILE_SECRET は Cloudflare 側の secret に設定済み
+TURNSTILE_SITE_KEY = "0x4AAAAAAG9Xp_Eu2nI-CSl6"
