@@ -26,11 +26,6 @@
 .sfclock.warn .sfc-d,.sfclock.warn .sfc-crates i{background:var(--p-y)}
 .sfclock.warn .sfc-board{border-top-color:var(--p-y)}
 .sfclock.warn .sfc-label{animation:sfc-in .6s ease-out}
-/* 残り10秒: 赤の札が1秒ごとに打つ */
-.sfclock.last .sfc-d{background:var(--aka);color:var(--shiro);border-color:var(--shiro)}
-.sfclock.last .sfc-crates i{background:var(--aka)}
-.sfclock.last .sfc-board{border-color:var(--aka);border-width:.8cqw .5cqw}
-.sfclock.last .sfc-label{background:var(--shiro);color:var(--aka);border-color:var(--aka)}
 /* 一時停止 */
 .sfclock.paused .sfc-label{background:var(--p-y);color:var(--ink);font-size:2.5cqw;animation:none}
 .sfclock.paused .sfc-d{background:#8f8a7c;color:var(--ink);border-color:#000}
@@ -42,9 +37,6 @@
 .sfclock.up .rp{display:none}
 .sfclock.up .sfc-up{display:flex;position:absolute;inset:0;align-items:center;justify-content:center;white-space:nowrap;background:var(--aka);color:var(--shiro);border:.6cqw solid var(--shiro);outline:.3cqw solid #000;font:400 6.4cqw "Dela Gothic One",sans-serif;animation:sfc-in .5s ease-out}
 .sfclock.folding{transition:transform .5s ease-in;transform:translateX(-50%) scaleY(0);transform-origin:50% 0}
-.sfframe{position:absolute;inset:0;z-index:7;border:1cqw solid var(--aka);display:none;pointer-events:none}
-.sfframe.on{display:block}
-.sfframe.dim{opacity:.35}
-.sfclock.lite,.sfclock.lite *,.sfframe.lite{animation:none!important;transition:none!important}
+.sfclock.lite,.sfclock.lite *{animation:none!important;transition:none!important}
 @keyframes sfc-flip{from{height:50%}to{height:0}}
 @keyframes sfc-in{from{transform:scale(1.25)}to{transform:scale(1)}}

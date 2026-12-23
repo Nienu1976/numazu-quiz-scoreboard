@@ -20,9 +20,7 @@ export function createSfClock(stage: HTMLElement): SfClock {
     <div class="sfc-board"><div class="sfc-main"><div class="sfc-label"></div><div class="sfc-time"></div></div>
     <div class="sfc-crates">${'<span><i></i></span>'.repeat(7)}</div></div>
     <div class="sfc-up">タイムアップ</div>`;
-  const frame = document.createElement('div');
-  frame.className = `sfframe${lite ? ' lite' : ''}`;
-  stage.append(el, frame);
+  stage.append(el);
   const label = el.querySelector<HTMLElement>('.sfc-label')!;
   const time = el.querySelector<HTMLElement>('.sfc-time')!;
   const fills = Array.from(el.querySelectorAll<HTMLElement>('.sfc-crates i'));
@@ -32,20 +30,18 @@ export function createSfClock(stage: HTMLElement): SfClock {
   let upKey: string | null = null; // タイムアップ表示中の組
   let shown = '';
   const stopFold = () => { fold.forEach(clearTimeout); fold = []; upKey = null; el.classList.remove('up', 'folding'); };
-  const hide = () => { window.clearInterval(tick); el.classList.remove('on'); frame.classList.remove('on'); shown = ''; };
+  const hide = () => { window.clearInterval(tick); el.classList.remove('on'); shown = ''; };
 
   function draw(t: Timer) {
     const rem = Math.max(0, t.remainingMs - (t.running ? Date.now() - t.sentAt : 0));
     const sec = Math.ceil(rem / 1000);
     const paused = t.started && !t.running;
-    const phase = !t.started ? '' : sec <= 10 ? 'last' : sec <= 60 ? 'warn' : '';
+    // 残り1分から黄。10秒前の特別表示は不要との判断で置かない
     const text = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
-    el.classList.toggle('warn', phase === 'warn');
-    el.classList.toggle('last', phase === 'last');
+    const warn = t.started && sec <= 60;
+    el.classList.toggle('warn', warn);
     el.classList.toggle('paused', paused);
-    frame.classList.toggle('on', phase === 'last' && !paused);
-    frame.classList.toggle('dim', sec % 2 === 0); // 1秒ごとに打つ（CSS アニメーションは使わない）
-    const word = paused ? '一時<br>停止中' : !t.started ? '制限<br>時間' : phase === 'last' ? '10秒<br>以内' : phase === 'warn' ? '1分<br>以内' : '残り';
+    const word = paused ? '一時<br>停止中' : !t.started ? '制限<br>時間' : warn ? '1分<br>以内' : '残り';
     if (label.innerHTML !== word) label.innerHTML = word;
     if (text !== shown) {
       // 変わった桁だけ札をめくる
@@ -61,7 +57,6 @@ export function createSfClock(stage: HTMLElement): SfClock {
       if (!t || !o) { stopFold(); hide(); return; }
       if (t.timeUp || o.done) {
         window.clearInterval(tick);
-        frame.classList.remove('on');
         if (upKey === o.key) return; // 「タイムアップ」を表示中（最後の1問の判定などの再送）
         stopFold();
         if (!t.timeUp || !o.timeUpNow) { hide(); return; }
