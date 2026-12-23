@@ -103,10 +103,11 @@ export type ChannelMessage = { type: 'state'; payload: DisplayPayload; cues?: Di
 
 /**
  * スラッシュ（問題文の「読まれたところまで」）。中継 → 操作画面 → 表示画面。
+ * 操作画面はその問題が判定（正解・誤答・スルー）されるまで表示画面へ転送しない。answer は解答（無ければ省略）。
  * id は一意（担当端末が付ける cid）。表示側は同じ id を二度出さない。qno は表示画面が「いまの問題か」を判定するのにだけ使い、画面には出さない。
  * pos は先頭から数えた文字数（コードポイント）。この直後にスラッシュを置く。
  */
-export interface SlashCue { id: string; qno: number; text: string; pos: number }
+export interface SlashCue { id: string; qno: number; text: string; pos: number; answer?: string }
 
 /** 操作画面 → 中継に送る「いまの問題」。active=false はスラッシュ対象外（ペーパーの1R・ExR第1部・問題が出ていない時など） */
 export interface SlashTarget { qno: number; active: boolean; label: string }

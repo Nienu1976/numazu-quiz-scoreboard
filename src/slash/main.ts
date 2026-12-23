@@ -3,7 +3,7 @@
 import './style.css';
 import { SlashSession } from './session';
 import { SlashStore } from './store';
-import { parseQuestionsBytes } from './questions';
+import { parseQuestionsFile, describeColumns } from './questions';
 import { charsOf, insertSlash } from './text';
 import { sha256Hex } from '../shared/slashClient';
 
@@ -35,7 +35,7 @@ app.innerHTML = `
   <summary>設定・問題文・書き出し</summary>
   <div class="set">
     <div class="row">
-      <label class="btn">問題文CSVを読み込む<input type="file" id="qfile" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden></label>
+      <label class="btn">問題文ファイル（CSV/Excel）を読み込む<input type="file" id="qfile" accept=".csv,.tsv,.txt,.xlsx,.xls,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
       <button class="btn" type="button" data-act="export">記録をCSVで書き出す</button>
     </div>
     <div class="note" id="qinfo"></div>
@@ -84,7 +84,7 @@ function renderQuestion() {
   if (key !== lastKey) {
     lastKey = key;
     if (text === null) {
-      $('text').innerHTML = `<div class="empty">問題 ${qno} の問題文が入っていません。<br>下の「設定・問題文・書き出し」から問題文CSVを読み込んでください。${store.questions.size ? `<br>（読み込み済み: ${store.questions.size}問）` : ''}</div>`;
+      $('text').innerHTML = `<div class="empty">問題 ${qno} の問題文が入っていません。<br>下の「設定・問題文・書き出し」から問題文ファイル（CSV/Excel）を読み込んでください。${store.questions.size ? `<br>（読み込み済み: ${store.questions.size}問）` : ''}</div>`;
     } else {
       const cs = charsOf(text);
       const p = rec ? Math.min(rec.pos, cs.length) : -1;
@@ -156,12 +156,12 @@ $('qfile').addEventListener('change', async (e) => {
   const f = el.files?.[0];
   if (!f) return;
   try {
-    const r = parseQuestionsBytes(await f.arrayBuffer());
+    const r = await parseQuestionsFile(f.name, await f.arrayBuffer());
     if (!r.questions.length) csvMsg = `読み込めませんでした: ${r.warnings.join(' / ')}`;
     else {
       if (store.questions.size && !confirm(`いまの問題文 ${store.questions.size}問を、新しい ${r.questions.length}問に入れ替えます（記録は消えません）。よろしいですか？`)) { el.value = ''; return; }
       store.setQuestions(r.questions);
-      csvMsg = `${r.questions.length}問を読み込みました${r.warnings.length ? `（注意 ${r.warnings.length}件: ${r.warnings.slice(0, 3).join(' / ')}${r.warnings.length > 3 ? ' …' : ''}）` : ''}`;
+      csvMsg = `${r.questions.length}問を読み込みました。\n${describeColumns(r)}${r.warnings.length ? `（注意 ${r.warnings.length}件: ${r.warnings.slice(0, 3).join(' / ')}${r.warnings.length > 3 ? ' …' : ''}）` : ''}`;
       lastKey = '';
     }
   } catch (err) { csvMsg = `読み込めませんでした: ${(err as Error).message}`; }

@@ -188,6 +188,8 @@ export function calcUnits(d: AppData): UnitCalc[] {
   calcMemo = { deps, out };
   return out;
 }
+/** 判定（正解・誤答・スルー）が済んだ最後の通し問題番号。早押しがまだ無ければ 100（ペーパー分）。スラッシュの投影に使う */
+export const lastJudgedQno = (d: AppData): number => Math.max(QUESTION_BASE_PAPER, ...calcUnits(d).map((u) => questionBaseAfter(u.state)));
 export const unitCalc = (d: AppData, key: string): UnitCalc | undefined => calcUnits(d).find((u) => u.ref.key === key);
 export const uState = (d: AppData, key: string): RoundState | null => unitCalc(d, key)?.state ?? null;
 export const uQuestionNo = (d: AppData, key: string): number | null => {

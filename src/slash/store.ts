@@ -3,14 +3,15 @@
 import { insertSlash, lengthOf } from './text';
 import type { Question } from './questions';
 
-export interface SlashRecord { qno: number; text: string; pos: number; at: string; cid: string }
-export interface OutboxItem { cid: string; qno: number; text: string; pos: number }
+export interface SlashRecord { qno: number; text: string; pos: number; at: string; cid: string; answer?: string }
+export interface OutboxItem { cid: string; qno: number; text: string; pos: number; answer?: string }
 export interface Settings { url: string; key: string }
 
-const K = { q: 'numazu-slash-questions-v1', r: 'numazu-slash-records-v1', o: 'numazu-slash-outbox-v1', s: 'numazu-slash-settings-v1' };
+const K = { a: 'numazu-slash-answers-v1', q: 'numazu-slash-questions-v1', r: 'numazu-slash-records-v1', o: 'numazu-slash-outbox-v1', s: 'numazu-slash-settings-v1' };
 
 export class SlashStore {
   questions = new Map<number, string>();
+  answers = new Map<number, string>();
   records = new Map<number, SlashRecord>();
   outbox: OutboxItem[] = [];
   settings: Settings = { url: '', key: '' };
@@ -27,6 +28,7 @@ export class SlashStore {
   }
   load() {
     this.questions = new Map(this.read<[number, string][]>(K.q, []));
+    this.answers = new Map(this.read<[number, string][]>(K.a, []));
     this.records = new Map(this.read<SlashRecord[]>(K.r, []).map((r) => [r.qno, r]));
     this.outbox = this.read<OutboxItem[]>(K.o, []);
     this.settings = { url: '', key: '', ...this.read<Partial<Settings>>(K.s, {}) };
@@ -34,15 +36,19 @@ export class SlashStore {
 
   setQuestions(list: Question[]) {
     this.questions = new Map(list.map((q) => [q.qno, q.text]));
-    return this.write(K.q, [...this.questions]);
+    this.answers = new Map(list.flatMap((q) => (q.answer ? [[q.qno, q.answer] as [number, string]] : [])));
+    const a = this.write(K.a, [...this.answers]);
+    return this.write(K.q, [...this.questions]) && a;
   }
   setSettings(s: Partial<Settings>) { this.settings = { ...this.settings, ...s }; return this.write(K.s, this.settings); }
 
   /** スラッシュを記録（同じ問題は上書き＝やり直し）。中継へ送る分を outbox に積む */
   record(qno: number, text: string, pos: number, now = new Date(), cid = newCid()): SlashRecord {
-    const r: SlashRecord = { qno, text, pos, at: now.toISOString(), cid };
+    const ans = this.answers.get(qno);
+    const a = ans ? { answer: ans } : {};
+    const r: SlashRecord = { qno, text, pos, at: now.toISOString(), cid, ...a };
     this.records.set(qno, r);
-    this.outbox = [...this.outbox.filter((o) => o.qno !== qno), { cid, qno, text, pos }]; // 同じ問題の古い未送信は捨てる
+    this.outbox = [...this.outbox.filter((o) => o.qno !== qno), { cid, qno, text, pos, ...a }]; // 同じ問題の古い未送信は捨てる
     this.write(K.r, [...this.records.values()]);
     this.write(K.o, this.outbox);
     return r;
@@ -66,12 +72,12 @@ export class SlashStore {
     this.write(K.r, []); this.write(K.o, []);
   }
 
-  /** 書き出し用CSV。列: 問題番号, 問題文, スラッシュ位置(文字数), スラッシュ入り問題文, 記録時刻。先頭にBOM（Excel対策） */
+  /** 書き出し用CSV。列: 問題番号, 問題文, 解答, スラッシュ位置(文字数), スラッシュ入り問題文, 記録時刻。先頭にBOM（Excel対策） */
   exportCsv(): string {
     const esc = (v: string | number) => { const s = String(v); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const rows = [...this.records.values()].sort((a, b) => a.qno - b.qno);
-    const lines = ['問題番号,問題文,スラッシュ位置(文字数),スラッシュ入り問題文,記録時刻']
-      .concat(rows.map((r) => [r.qno, r.text, Math.min(r.pos, lengthOf(r.text)), insertSlash(r.text, r.pos), r.at].map(esc).join(',')));
+    const lines = ['問題番号,問題文,解答,スラッシュ位置(文字数),スラッシュ入り問題文,記録時刻']
+      .concat(rows.map((r) => [r.qno, r.text, r.answer ?? '', Math.min(r.pos, lengthOf(r.text)), insertSlash(r.text, r.pos), r.at].map(esc).join(',')));
     return '\uFEFF' + lines.join('\r\n') + '\r\n';
   }
 }

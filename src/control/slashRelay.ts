@@ -6,10 +6,11 @@
 import type { ChannelMessage, SlashCue, SlashTarget } from '../shared/protocol';
 import { relayCall, normalizeRelayUrl, type RelayConfig } from '../shared/slashClient';
 import { sameTarget } from '../shared/slashTarget';
+import { QUESTION_BASE_PAPER } from '../engine';
 
 export interface RelayPrefs { on: boolean; url: string; key: string }
 export type RelayKind = 'off' | 'unset' | 'connecting' | 'ok' | 'error';
-export interface RelayStatus { kind: RelayKind; message: string; lastOkAt: number | null; lastSlash: { qno: number; text: string; pos: number; at: number } | null }
+export interface RelayStatus { kind: RelayKind; message: string; lastOkAt: number | null; lastSlash: { qno: number; text: string; pos: number; at: number; held: boolean } | null }
 
 const PREF_KEY = 'numazu-quiz-slash-relay-v1';
 export const POLL_MS = 2000;
@@ -35,6 +36,9 @@ export class SlashRelay {
   private sentAt = 0;
   private lastId: number | null = null;
   private lastCue: { cue: SlashCue; at: number } | null = null;
+  private judgedTo = 0; // 判定済みの最後の通し問題番号
+  private held = new Map<number, SlashCue>(); // 判定待ちのスラッシュ（問題番号ごとに最新の1件）
+  private released = new Set<string>(); // 投影へ送った ID（1手戻す→再判定や再取得で二重に出さない）
   private pushing = false;
   private polling = false;
   private timers: ReturnType<typeof setInterval>[] = [];
@@ -56,6 +60,7 @@ export class SlashRelay {
     const live = this.prefs.on && this.configured;
     if (live && (this.status.kind === 'error' || this.status.kind === 'ok')) this.setStatus({ kind: 'connecting', message: '接続中…' });
     this.refreshKind();
+    if (!this.prefs.on) this.held.clear();
     if (live) { this.start(); this.safe(() => void this.pushIfNeeded(true)); } else this.stop();
   }
 
@@ -96,32 +101,54 @@ export class SlashRelay {
     }
   }
 
+  // ---- 判定 → 投影 ----
+  /** 操作画面の状態が変わるたびに呼ぶ。qno まで判定（正解・誤答・スルー）済み。保留中の該当分を投影する */
+  setJudged(qno: number) {
+    this.judgedTo = qno;
+    const ready = [...this.held.values()].filter((c) => this.isJudged(c.qno)).sort((a, b) => a.qno - b.qno);
+    ready.forEach((c) => this.held.delete(c.qno));
+    const cue = ready.pop(); // まとめて判定済みになった場合（復元など）は最後の1問だけ
+    if (!cue) return;
+    ready.forEach((c) => this.released.add(c.id));
+    this.release(cue);
+    const l = this.status.lastSlash;
+    if (l && l.qno === cue.qno) this.setStatus({ lastSlash: { ...l, held: false } });
+  }
+  private isJudged(qno: number) { return qno > QUESTION_BASE_PAPER && qno <= this.judgedTo; }
+  private release(cue: SlashCue) {
+    this.released.add(cue.id);
+    this.lastCue = { cue, at: this.now() };
+    this.safe(() => this.deps.post({ type: 'slash', cue }));
+  }
+
   // ---- 中継 → 操作画面 → 表示画面 ----
   async pollOnce(): Promise<void> {
     if (!this.prefs.on || !this.configured || this.polling) return;
     this.polling = true;
     try {
       const q = this.lastId === null ? '' : `?after=${this.lastId}`;
-      const r = await relayCall<{ lastId: number; events: { id: number; cid: string; qno: number; text: string; pos: number }[] }>(this.cfg, 'GET', 'events', { query: q }, { fetch: this.deps.fetch, timeoutMs: this.deps.timeoutMs });
+      const r = await relayCall<{ lastId: number; events: { id: number; cid: string; qno: number; text: string; pos: number; answer?: unknown }[] }>(this.cfg, 'GET', 'events', { query: q }, { fetch: this.deps.fetch, timeoutMs: this.deps.timeoutMs });
       if (!r.ok || !r.data) { this.markError(r.error, r.status); return; }
       this.markOk();
       const evs = Array.isArray(r.data.events) ? r.data.events : [];
       for (const e of evs) {
         if (typeof e?.cid !== 'string' || typeof e.text !== 'string' || !Number.isInteger(e.qno) || !Number.isInteger(e.pos)) continue; // 想定外の中身は転送しない
-        const cue: SlashCue = { id: e.cid, qno: e.qno, text: e.text, pos: e.pos };
-        this.lastCue = { cue, at: this.now() };
-        this.setStatus({ lastSlash: { qno: e.qno, text: e.text, pos: e.pos, at: this.now() } });
-        this.safe(() => this.deps.post({ type: 'slash', cue }));
+        const cue: SlashCue = { id: e.cid, qno: e.qno, text: e.text, pos: e.pos, ...(typeof e.answer === 'string' && e.answer ? { answer: e.answer } : {}) };
+        if (this.released.has(cue.id)) continue;
+        const judged = this.isJudged(cue.qno);
+        this.setStatus({ lastSlash: { qno: e.qno, text: e.text, pos: e.pos, at: this.now(), held: !judged } });
+        if (judged) { this.held.delete(cue.qno); this.release(cue); } // 判定後に届いた分は、届いた時点で投影
+        else this.held.set(cue.qno, cue);
       }
       this.lastId = Math.max(this.lastId ?? 0, Number.isInteger(r.data.lastId) ? r.data.lastId : 0, ...evs.map((e) => (Number.isInteger(e?.id) ? e.id : 0)));
     } catch (e) { this.markError(undefined, 0, e); }
     finally { this.polling = false; }
   }
 
-  /** 表示画面が（再）読み込みされて hello が来た時: 直近のスラッシュが新しければ再送する（表示側は同じIDを二重に出さない） */
+  /** 表示画面が（再）読み込みされて hello が来た時: 直近に投影したスラッシュが新しければ再送する（表示側は同じIDを二重に出さない） */
   resendLast() {
     const l = this.lastCue;
-    if (!this.prefs.on || !l || this.now() - l.at > RESEND_WINDOW_MS) return;
+    if (!this.prefs.on || !l || !this.isJudged(l.cue.qno) || this.now() - l.at > RESEND_WINDOW_MS) return;
     this.safe(() => this.deps.post({ type: 'slash', cue: l.cue }));
   }
 

@@ -2,6 +2,7 @@
 // 使い方: ビルド済み app/ を配信した状態で
 //   (cd app && python3 -m http.server 4173 --bind 127.0.0.1) &
 //   NODE_PATH=$(npm root -g) node e2e/slash-flow.cjs [http://127.0.0.1:4173] [スクショ保存先]
+// 確認(2026-12-23追加): 問題文はExcel(e2e/fixtures/slash_questions.xlsx、列順違い)から読む／判定前は出ない／正解・誤答・スルーで出る／遅れて届いた分は即出る／1手戻すで出し直さない／Qと解答が出る
 // 確認: (1) 中継オフが既定 (2) 担当端末のタップが 中継→操作画面→表示画面の帯 に出る (3) 問題番号は帯・ヘッダーに出ない／帯は画面上部で札・3D画面を縮めない
 //       (4) 7秒でアイリスアウトして消える・スルーでも消える (5) 中継が落ちても得点操作が続く (6) ペーパーでは出ない。NG があると exit code 1。
 const { chromium } = require('playwright');
@@ -34,7 +35,7 @@ const KEY = 'ぬまづ-test-2027';
       if (body) { Object.assign(room, { qno: body.qno, active: body.active, label: body.label, at: Date.now() }); return route.fulfill({ status: 200, headers: h, body: '{"ok":true}' }); }
       return route.fulfill({ status: 200, headers: h, body: JSON.stringify({ ok: true, known: !!room.at, qno: room.qno, active: room.active, label: room.label, ageMs: room.at ? Date.now() - room.at : null }) });
     }
-    if (body) { const ev = { id: room.nextId++, cid: body.cid, qno: body.qno, text: body.text, pos: body.pos }; room.events.push(ev); return route.fulfill({ status: 201, headers: h, body: JSON.stringify({ ok: true, id: ev.id }) }); }
+    if (body) { const ev = { id: room.nextId++, cid: body.cid, qno: body.qno, text: body.text, pos: body.pos, answer: body.answer || '' }; room.events.push(ev); return route.fulfill({ status: 201, headers: h, body: JSON.stringify({ ok: true, id: ev.id }) }); }
     const after = u.searchParams.get('after');
     const evs = room.events.filter((e) => after === null || e.id > Number(after));
     return route.fulfill({ status: 200, headers: h, body: JSON.stringify({ ok: true, lastId: room.nextId - 1, events: evs }) });
@@ -61,10 +62,15 @@ const KEY = 'ぬまづ-test-2027';
   await sleep(1500);
   check(room.at === 0, '既定では中継へ何も送らない');
 
-  // 担当端末: 問題文を入れる（101〜）
-  const csv = '問題番号,問題文\n' + Array.from({ length: 30 }, (_, i) => `${101 + i},沼津港で水揚げされる深海魚のうち、駿河湾の名物として知られる「ゲンゲ」の別名は何でしょう？その${i}`).join('\n');
-  fs.writeFileSync(path.join(OUT, 'q.csv'), csv);
+  // 担当端末: 問題文を入れる（101〜）。まず CSV、次に Excel に入れ替える
+  fs.writeFileSync(path.join(OUT, 'q.csv'), '問題番号,問題文\n101,CSVの問題\n');
   await s.setInputFiles('#qfile', path.join(OUT, 'q.csv'));
+  await sleep(300);
+  check((await s.locator('#qinfo').innerText()).includes('解答列: 見つからず'), '担当端末: 解答列なしのCSVはその旨を表示');
+  await s.setInputFiles('#qfile', path.join(__dirname, 'fixtures', 'slash_questions.xlsx'));
+  await sleep(600);
+  const info = await s.locator('#qinfo').innerText();
+  check(info.includes('30問を読み込みました') && info.includes('シート「スラッシュ問題」') && info.includes('解答列: 「答え」列を使用'), `担当端末: Excelを読み込み、シート名と解答列を表示 (${info.replace(/\n/g, ' ')})`);
   await s.fill('#url', RELAY); await s.fill('#key', KEY); await s.locator('#key').dispatchEvent('change');
   // 操作画面: 中継オン
   await c.click('#slashbtn');
@@ -81,19 +87,36 @@ const KEY = 'ぬまづ-test-2027';
 
   // タップ（「深海魚」の「魚」まで）
   const idx = await s.evaluate(() => { const t = [...document.querySelectorAll('.ch')].map((x) => x.textContent).join(''); return t.indexOf('深海魚') + 2; });
-  await s.locator(`.ch[data-i="${idx}"]`).click();
+  const tap = () => s.locator(`.ch[data-i="${idx}"]`).click();
+  const vis = () => d.locator('.slashband.vis').count();
+  const waitOpen = async (ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await d.locator('.slashband.open').count()) return Date.now(); await sleep(30); } return 0; };
+  const waitGone = async () => { for (let i = 0; i < 100 && (await vis()); i++) await sleep(100); };
+  const through = () => c.locator('[data-act=through]').first().click();
+  const bandText = async () => (await d.locator('.slashband.vis').innerText()).replace(/\s/g, '');
+  const onSlashQno = async (n) => { for (let i = 0; i < 80 && (await s.locator('#qno').inputValue()) !== String(n); i++) await sleep(100); };
+  await tap();
   await s.screenshot({ path: path.join(OUT, '2_slash_phone_tapped.png') });
-  // 帯が出始める瞬間（アイリスイン途中）を捉えて撮る
+  await sleep(4500);
+  check(room.events.length === 1 && room.events[0].answer === 'タナカゲンゲの干物0', '中継に解答が送られる');
+  check((await vis()) === 0, '判定前はスラッシュを投影しない');
+  await c.click('#slashbtn');
+  check((await c.locator('[data-slash-last]').innerText()).includes('判定待ち'), '操作画面の設定に「判定待ち」');
+  await c.click('[data-slash-close]');
+
+  // スルー（判定）で出る。帯が出始める瞬間（アイリスイン途中）を捉えて撮る
+  await through();
   const t0 = Date.now();
   let tVis = 0;
-  while (Date.now() - t0 < 8000) { if (await d.locator('.slashband.vis').count()) { tVis = Date.now(); break; } await sleep(30); }
-  check(tVis > 0, '表示画面: 帯が出始める');
+  while (Date.now() - t0 < 3000) { if (await vis()) { tVis = Date.now(); break; } await sleep(30); }
+  check(tVis > 0, '表示画面: スルーを押すと帯が出る');
   await d.screenshot({ path: path.join(OUT, '4_display_band_iris_mid.png') });
   await sleep(900);
   const band = d.locator('.slashband.open');
   check((await band.count()) === 1, '表示画面: スラッシュ帯が全開になる');
+  check((await d.locator('.sb-q').innerText()) === 'Q', '問題文の冒頭に Q');
+  check((await d.locator('.sb-ans').isVisible()) && (await d.locator('.sb-atext').innerText()) === 'タナカゲンゲの干物0', '解答が表示される');
   const txt = (await band.innerText()).replace(/\s/g, '');
-  check(/^沼津港で水揚げされる深海魚/.test(txt) && !/Q\.|101|問題番号/.test(txt), `帯に問題番号が出ない (${txt.slice(0, 30)})`);
+  check(/^Q沼津港で水揚げされる深海魚/.test(txt) && !/Q\.|101|問題番号/.test(txt), `帯に問題番号が出ない (${txt.slice(0, 30)})`);
   check((await d.locator('.sb-read').innerText()).endsWith('魚') && (await d.locator('.sb-rest').innerText()).startsWith('のうち'), '読まれた部分と残りが分かれる');
   const geo = await d.evaluate(() => {
     const st = document.getElementById('stage').getBoundingClientRect(), b = document.querySelector('.slashband').getBoundingClientRect(), hd = document.getElementById('hd').getBoundingClientRect();
@@ -118,14 +141,40 @@ const KEY = 'ぬまづ-test-2027';
   await sleep(700);
   check((await d.locator('.slashband.vis').count()) === 0, '7秒後にアイリスアウトして帯が消える');
 
-  // もう一度出して、次の問題の入力（スルー）で消える
-  await s.locator(`.ch[data-i="${idx}"]`).click();
-  for (let i = 0; i < 100 && !(await d.locator('.slashband.open').count()); i++) await sleep(100);
-  check((await d.locator('.slashband.open').count()) === 1, '再度タップで帯が出る');
+  await d.setViewportSize({ width: 1280, height: 720 });
+  // 遅れて届いた分: 102 を先に判定してから、担当端末で 102 を記録
+  await through();
+  await onSlashQno(103);
+  await s.click('[data-act=prev]');
+  await tap();
+  check((await waitOpen(5000)) > 0 && (await bandText()).includes('干物1'), '判定済みの問題のスラッシュは届いた時点で出る');
+  await s.screenshot({ path: path.join(OUT, '6_slash_phone_late.png') });
+  await s.click('[data-act=follow]');
+  await waitGone();
+
+  // 誤答で出る → 次の問題の判定で消える。103 判定前に 104 のスラッシュが来ても出さない
+  await tap();
+  await s.click('[data-act=next]');
+  await tap();
+  await sleep(4500);
+  check((await vis()) === 0, '次の問題のスラッシュが来ても、判定前のものは出さない');
+  await c.locator('[data-act=ans][data-ev=wrong]:not([disabled])').first().click();
+  check((await waitOpen(3000)) > 0 && (await bandText()).includes('干物2'), '誤答を押すと出る（その問題の分だけ）');
+  await c.locator('[data-act=undo]').first().click();
+  await sleep(500);
+  check((await vis()) === 1, '1手戻しても帯は消えない（7秒で消える）');
+  await waitGone();
+  await c.locator('[data-act=ans][data-ev=wrong]:not([disabled])').first().click();
+  await sleep(1500);
+  check((await vis()) === 0, '1手戻す→再判定では出し直さない');
+  // 正解で 104 が出る → さらに次の判定で消える
+  await c.locator('[data-act=ans][data-ev=correct]:not([disabled])').first().click();
+  check((await waitOpen(3000)) > 0 && (await bandText()).includes('干物3'), '正解を押すと出る');
   await sleep(700);
-  await c.locator('[data-act=through]').first().click();
+  await through();
   await sleep(1200);
-  check((await d.locator('.slashband.vis').count()) === 0, '次の問題の入力（スルー）で帯が消える');
+  check((await vis()) === 0, '次の問題の判定（スルー）で帯が消える');
+  await s.click('[data-act=follow]').catch(() => {});
 
   // 中継が落ちても得点操作が続く
   down = true;
@@ -145,7 +194,7 @@ const KEY = 'ぬまづ-test-2027';
   // 書き出し
   const [dl] = await Promise.all([s.waitForEvent('download'), s.evaluate(() => document.querySelector('[data-act=export]').click())]);
   const csvOut = fs.readFileSync(await dl.path(), 'utf8');
-  check(csvOut.includes('スラッシュ入り問題文') && /^101,.*,\d+,.*／/m.test(csvOut), 'CSV書き出し'); if (process.env.DEBUG) console.log(csvOut);
+  check(csvOut.includes('問題文,解答,') && /^101,.*,タナカゲンゲの干物0,\d+,.*／/m.test(csvOut), 'CSV書き出し（解答列つき）'); if (process.env.DEBUG) console.log(csvOut);
 
   // ペーパー（1R）では帯が出ない
   await c.locator('[data-tab=r1]').click();

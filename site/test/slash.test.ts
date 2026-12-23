@@ -118,6 +118,19 @@ describe('スラッシュ中継: スラッシュ送受信', () => {
     r = (await (await go('events', 'GET', { query: `?after=${r.lastId}` })).json()) as any;
     expect(r.events).toEqual([]);
   });
+  it('解答は任意。送れば返り、無ければ空。長すぎ・型違いは拒否', async () => {
+    await go('events', 'POST', { body: ev({ answer: 'こたえ' }) });
+    await go('events', 'POST', { body: ev({ cid: 'c-0002' }) });
+    const r = (await (await go('events', 'GET', { query: '?after=0' })).json()) as any;
+    expect(r.events.map((e: any) => e.answer)).toEqual(['こたえ', '']);
+    for (const answer of [5, 'あ'.repeat(LIMITS.answerChars + 1)]) expect((await go('events', 'POST', { body: ev({ cid: 'c-0003', answer }) })).status).toBe(422);
+  });
+  it('マイグレーション 0004 の適用前でも解答なしで中継できる', async () => {
+    await env.DB.prepare('ALTER TABLE slash_event DROP COLUMN answer').run();
+    expect((await go('events', 'POST', { body: ev({ answer: 'こたえ' }) })).status).toBe(201);
+    const r = (await (await go('events', 'GET', { query: '?after=0' })).json()) as any;
+    expect(r.events).toMatchObject([{ qno: 12, answer: '' }]);
+  });
   it('after 無し（初回）は直近30秒だけ', async () => {
     await go('events', 'POST', { body: ev() });
     t += 10_000;

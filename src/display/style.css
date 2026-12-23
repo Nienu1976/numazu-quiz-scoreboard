@@ -98,7 +98,13 @@ body{background:#000;color:var(--shiro);font:15px/1.4 "BIZ UDPGothic",sans-serif
 .slashband{position:absolute;left:0;right:0;top:0;min-height:9.8cqw;z-index:9;background:var(--shiro);color:var(--ink);border-bottom:.42cqw solid var(--aka);padding:.8cqw 2.4cqw;display:none;align-items:center;pointer-events:none;box-sizing:border-box;clip-path:var(--sb-closed,inset(50% 50% 50% 50%));transition:clip-path var(--sb-ms,.5s) ease-in-out}
 .slashband.vis{display:flex}
 .slashband.open{clip-path:var(--sb-open,inset(0 0 0 0))}
-.slashband .sb-in{font:700 2.6cqw "BIZ UDPGothic",sans-serif;line-height:1.35;letter-spacing:.02em;max-height:4.1em;overflow:hidden;width:100%}
+.slashband .sb-in{font-family:"BIZ UDPGothic",sans-serif;font-weight:700;line-height:1.35;letter-spacing:.02em;width:100%}
+.sb-qa{display:flex;align-items:flex-start;gap:.55em;font-size:2.6cqw}
+.sb-q{font:400 1.15em "Dela Gothic One",sans-serif;color:var(--aka);flex:none}
+.sb-body{flex:1;min-width:0;max-height:4.1em;overflow:hidden}
+.sb-ans{display:flex;align-items:flex-start;gap:.7em;margin-top:.5cqw;padding-top:.5cqw;border-top:.2cqw solid var(--ink);font-size:2.6cqw}
+.sb-ans b{flex:none;background:var(--aka);color:var(--shiro);font:400 .75em "Dela Gothic One",sans-serif;padding:0 .6em;margin-top:.12em}
+.sb-atext{flex:1;min-width:0;max-height:2.7em;overflow:hidden;font-weight:900}
 .stage .slashband *{line-height:1.35}
 .sb-read{color:var(--ink);font-weight:900}
 .sb-rest{color:#8a806b;font-weight:700}

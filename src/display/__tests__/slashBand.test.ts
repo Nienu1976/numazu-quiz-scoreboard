@@ -12,37 +12,34 @@ import type { SlashCue } from '../../shared/protocol';
 const cue = (id: string, qno = 105, pos = 2, text = 'あいうえお'): SlashCue => ({ id, qno, text, pos });
 
 describe('スラッシュ帯の出し入れ', () => {
-  it('届いた時に出て、次の問題に進むと消える', () => {
+  it('届いた時に出て、次の問題の判定で消える。1手戻す→再判定では消さない', () => {
     const s = new SlashBandState();
-    s.onQuestion(105);
+    s.onQuestion(106);
     expect(s.current(0)).toBeNull();
     expect(s.onCue(cue('a'), 1000)).toBe(true);
-    expect(s.current(2000)?.pos).toBe(2);
-    expect(s.onQuestion(105)).toBe(false); // 同じ問題の状態更新（×など）では消えない
+    expect(s.onQuestion(105)).toBe(false);
+    expect(s.onQuestion(106)).toBe(false);
     expect(s.current(3000)).not.toBeNull();
-    expect(s.onQuestion(106)).toBe(true);  // ○/スルーで次の問題へ
+    expect(s.onQuestion(107)).toBe(true);
     expect(s.current(3000)).toBeNull();
   });
   it('7秒で自動的に消える（アイリスアウト）', () => {
     expect(SLASH_MAX_MS).toBe(7000);
     const s = new SlashBandState();
-    s.onQuestion(105); s.onCue(cue('a'), 0);
+    s.onQuestion(106); s.onCue(cue('a'), 0);
     expect(s.current(SLASH_MAX_MS - 1)).not.toBeNull();
     expect(s.current(SLASH_MAX_MS)).toBeNull();
   });
-  it('遅れて届いた前の問題のスラッシュも出し、次に問題番号が進んだら消える／対象外（番号0）の間は出さない', () => {
+  it('遅れて届いた前の問題も出す。いま以降（未判定）の問題は出さない。組の終了直後（番号0）は出す', () => {
     const s = new SlashBandState();
-    s.onQuestion(106);
-    expect(s.onCue(cue('a', 105), 0)).toBe(true);
-    expect(s.current(1)?.qno).toBe(105);
-    s.onQuestion(106);
-    expect(s.current(2)?.qno).toBe(105);
     s.onQuestion(107);
-    expect(s.current(3)).toBeNull();
-    expect(s.onCue(cue('f', 108), 0)).toBe(false);
+    expect(s.onCue(cue('a', 105), 0)).toBe(true);
+    expect(s.onCue(cue('f', 107), 0)).toBe(false);
     s.onQuestion(0);
-    expect(s.onCue(cue('b', 106), 0)).toBe(false);
-    expect(s.current(0)).toBeNull();
+    expect(s.current(1)).toBeNull();
+    expect(s.onCue(cue('b', 106), 0)).toBe(true);
+    s.onQuestion(0);
+    expect(s.current(1)?.qno).toBe(106);
   });
   it('対象外の画面（ペーパー・結果発表）に切り替わったら消える', () => {
     const s = new SlashBandState();
@@ -52,7 +49,7 @@ describe('スラッシュ帯の出し入れ', () => {
   });
   it('同じ問題でやり直し（新しいスラッシュ）が届いたら置き換わり、時間もそこから数え直す', () => {
     const s = new SlashBandState();
-    s.onQuestion(105); s.onCue(cue('a', 105, 1), 0); s.onCue(cue('b', 105, 4), 5_000);
+    s.onQuestion(106); s.onCue(cue('a', 105, 1), 0); s.onCue(cue('b', 105, 4), 5_000);
     expect(s.current(11_000)?.pos).toBe(4);
     expect(s.current(12_000)).toBeNull();
   });
@@ -93,22 +90,16 @@ describe('実際の操作との結合（問題番号は操作で進む）', () =
     d = makeGroups(r1Dispatch(d, { type: 'finalize' }), 2);
     return { ...d, ui: { ...d.ui, tab: 'r2', group: 0 } };
   };
-  it('スルー（次の問題の入力）でスラッシュが消える。同じ問題の状態再送では消えない', () => {
-    let d = mk();
+  it('次の問題の判定（スルー）でスラッシュが消える。同じ問題の状態再送では消えない', () => {
+    let d = r2Dispatch(mk(), 0, { type: 'through' });
     const band = new SlashBandState();
     band.onQuestion(slashTargetOf(buildPayload(d)).qno);
     expect(band.onCue(cue('a', 101), 0)).toBe(true);
-    band.onQuestion(slashTargetOf(buildPayload(d)).qno); // 状態の再送（同じ問題）では消えない
+    band.onQuestion(slashTargetOf(buildPayload(d)).qno);
     expect(band.current(1)).not.toBeNull();
     d = r2Dispatch(d, 0, { type: 'through' });
     band.onQuestion(slashTargetOf(buildPayload(d)).qno);
     expect(band.current(1)).toBeNull();
-  });
-  it('1R（ペーパー）の画面にはスラッシュを出さない', () => {
-    const d = { ...mk(), ui: { ...mk().ui, tab: 'r1' as const } };
-    const band = new SlashBandState();
-    band.onQuestion(slashTargetOf(buildPayload(d)).qno);
-    expect(band.onCue(cue('a', 101), 0)).toBe(false);
   });
 });
 

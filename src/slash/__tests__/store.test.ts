@@ -44,17 +44,17 @@ describe('端末内の保存', () => {
     s.record(3, '"引用"と改行\nあり', 2, new Date('2027-03-20T00:00:00Z'), 'b');
     s.record(7, 'あいう', 3, new Date('2027-03-20T00:30:00Z'), 'c');
     const csv = s.exportCsv();
-    expect(csv.startsWith('\uFEFF問題番号,問題文,スラッシュ位置(文字数),スラッシュ入り問題文,記録時刻\r\n')).toBe(true);
+    expect(csv.startsWith('\uFEFF問題番号,問題文,解答,スラッシュ位置(文字数),スラッシュ入り問題文,記録時刻\r\n')).toBe(true);
     const lines = csv.slice(1).split('\r\n');
-    expect(lines[1]).toBe('3,"""引用""と改行\nあり",2,"""引／用""と改行\nあり",2027-03-20T00:00:00.000Z');
-    expect(lines[2]).toBe('7,あいう,3,あいう／,2027-03-20T00:30:00.000Z');
-    expect(lines[3]).toBe('12,沼津港の、深海魚は？,5,沼津港の、／深海魚は？,2027-03-20T01:00:00.000Z');
+    expect(lines[1]).toBe('3,"""引用""と改行\nあり",,2,"""引／用""と改行\nあり",2027-03-20T00:00:00.000Z');
+    expect(lines[2]).toBe('7,あいう,,3,あいう／,2027-03-20T00:30:00.000Z');
+    expect(lines[3]).toBe('12,沼津港の、深海魚は？,,5,沼津港の、／深海魚は？,2027-03-20T01:00:00.000Z');
   });
   it('書き出したCSVを問題文CSVとして読み戻しても壊れない（形式の往復）', async () => {
     const { parseCsv } = await import('../../control/csv');
     const s = new SlashStore(mem());
     s.record(1, 'あ,い"う', 1, new Date('2027-03-20T00:00:00Z'), 'a');
     const rows = parseCsv(s.exportCsv());
-    expect(rows[1]![1]).toBe('あ,い"う'); expect(rows[1]![3]).toBe('あ／,い"う');
+    expect(rows[1]![1]).toBe('あ,い"う'); expect(rows[1]![4]).toBe('あ／,い"う');
   });
 });

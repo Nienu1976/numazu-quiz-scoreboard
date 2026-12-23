@@ -1,6 +1,6 @@
 // スラッシュ中継 API。得点表示PC（操作画面）と、スラッシュ担当の端末を、数秒間隔のポーリングで橋渡しする。
 // - 部屋キー（合言葉）は X-Slash-Key ヘッダ（encodeURIComponent 済み）で受け取り、SHA-256 を環境変数 SLASH_KEY_HASHES と定数時間で比較する（キー自体は保存・ログ出力しない）
-// - 個人情報は扱わない（問題番号・問題文・位置のみ）
+// - 個人情報は扱わない（問題番号・問題文・解答・位置のみ）
 // - アプリは github.io 由来なので CORS に対応（許可オリジンは SLASH_ALLOWED_ORIGINS、既定は GitHub Pages と localhost）
 import type { Env } from './types';
 import { json, err } from './respond';
@@ -8,6 +8,7 @@ import { json, err } from './respond';
 export const LIMITS = {
   body: 4096,            // リクエスト本文の上限（バイト相当の文字数）
   textChars: 500,        // 問題文の最大文字数
+  answerChars: 200,      // 解答の最大文字数（任意）
   labelChars: 40,
   qnoMax: 9999,
   stateMinIntervalMs: 200,   // 状態更新の最短間隔（それより速いものは 429）
@@ -140,6 +141,9 @@ async function postEvent(request: Request, env: Env, room: string, now: number):
   if (typeof text !== 'string' || !text.trim() || cpLen(text) > LIMITS.textChars) return err(422, 'invalid', '問題文が正しくありません');
   if (!isInt(pos) || pos < 0 || pos > cpLen(text)) return err(422, 'invalid', 'スラッシュ位置が正しくありません');
 
+  const answer = b.answer ?? '';
+  if (typeof answer !== 'string' || cpLen(answer) > LIMITS.answerChars) return err(422, 'invalid', '解答が正しくありません');
+
   // 再送（同じ cid）は成功として扱う
   const dup = await env.DB.prepare(`SELECT id FROM slash_event WHERE room = ? AND cid = ?`).bind(room, cid).first<{ id: number }>();
   if (dup) return json({ ok: true, id: dup.id, duplicate: true });
@@ -150,7 +154,13 @@ async function postEvent(request: Request, env: Env, room: string, now: number):
   if ((total?.n ?? 0) >= LIMITS.roomMaxEvents) return err(429, 'room_full', '保存できる件数の上限です');
 
   await env.DB.prepare(`DELETE FROM slash_event WHERE room = ? AND created_at < ?`).bind(room, now - LIMITS.keepMs).run();
-  const r = await env.DB.prepare(`INSERT INTO slash_event (room, cid, qno, text, pos, created_at) VALUES (?, ?, ?, ?, ?, ?)`).bind(room, cid, qno, text, pos, now).run();
+  let r;
+  try {
+    r = await env.DB.prepare(`INSERT INTO slash_event (room, cid, qno, text, pos, created_at, answer) VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(room, cid, qno, text, pos, now, answer).run();
+  } catch (e) {
+    if (!noAnswerColumn(e)) throw e;
+    r = await env.DB.prepare(`INSERT INTO slash_event (room, cid, qno, text, pos, created_at) VALUES (?, ?, ?, ?, ?, ?)`).bind(room, cid, qno, text, pos, now).run();
+  }
   return json({ ok: true, id: r.meta.last_row_id }, 201);
 }
 
@@ -159,14 +169,20 @@ async function getEvents(request: Request, env: Env, room: string, now: number):
   const u = new URL(request.url);
   const a = u.searchParams.get('after');
   const after = a !== null && /^\d{1,12}$/.test(a) ? Number(a) : null;
-  const { results } = after !== null
-    ? await env.DB.prepare(`SELECT id, cid, qno, text, pos, created_at FROM slash_event WHERE room = ? AND id > ? ORDER BY id LIMIT ?`).bind(room, after, LIMITS.pollMaxRows).all<Row>()
-    : await env.DB.prepare(`SELECT id, cid, qno, text, pos, created_at FROM slash_event WHERE room = ? AND created_at >= ? ORDER BY id LIMIT ?`).bind(room, now - LIMITS.firstPollMaxAgeMs, LIMITS.pollMaxRows).all<Row>();
+  const select = (cols: string) => (after !== null
+    ? env.DB.prepare(`SELECT ${cols} FROM slash_event WHERE room = ? AND id > ? ORDER BY id LIMIT ?`).bind(room, after, LIMITS.pollMaxRows)
+    : env.DB.prepare(`SELECT ${cols} FROM slash_event WHERE room = ? AND created_at >= ? ORDER BY id LIMIT ?`).bind(room, now - LIMITS.firstPollMaxAgeMs, LIMITS.pollMaxRows)
+  ).all<Row>();
+  const cols = 'id, cid, qno, text, pos, created_at';
+  const { results } = await select(`${cols}, answer`).catch((e) => { if (!noAnswerColumn(e)) throw e; return select(cols); });
   const last = await env.DB.prepare(`SELECT MAX(id) AS m FROM slash_event WHERE room = ?`).bind(room).first<{ m: number | null }>();
   return json({
     ok: true,
     lastId: last?.m ?? 0,
-    events: results.map((r) => ({ id: r.id, cid: r.cid, qno: r.qno, text: r.text, pos: r.pos, ageMs: Math.max(0, now - r.created_at) })),
+    events: results.map((r) => ({ id: r.id, cid: r.cid, qno: r.qno, text: r.text, pos: r.pos, answer: r.answer ?? '', ageMs: Math.max(0, now - r.created_at) })),
   });
 }
-interface Row { id: number; cid: string; qno: number; text: string; pos: number; created_at: number }
+interface Row { id: number; cid: string; qno: number; text: string; pos: number; created_at: number; answer?: string }
+
+/** マイグレーション 0004 の適用前（answer 列が無い）でも、解答なしで中継を続ける */
+const noAnswerColumn = (e: unknown) => /no (such )?column.*answer|no column named answer/i.test(String((e as Error)?.message));

@@ -26,7 +26,7 @@ export function mountSlashPanel(relay: SlashRelay): { open(): void } {
     const ls = host.querySelector<HTMLElement>('[data-slash-last]');
     if (ls) {
       const l = relay.status.lastSlash;
-      ls.textContent = l ? `最後に届いたスラッシュ: 問題${l.qno} ${Array.from(l.text).slice(0, l.pos).join('')}／${Array.from(l.text).slice(l.pos).join('')}` : 'まだスラッシュは届いていません';
+      ls.textContent = l ? `最後に届いたスラッシュ: 問題${l.qno}${l.held ? '（判定待ち）' : ''} ${Array.from(l.text).slice(0, l.pos).join('')}／${Array.from(l.text).slice(l.pos).join('')}` : 'まだスラッシュは届いていません';
     }
   }
   relay.onStatus = paintStatus;
@@ -34,7 +34,7 @@ export function mountSlashPanel(relay: SlashRelay): { open(): void } {
   function paint() {
     if (!isOpen) { host.innerHTML = ''; return; }
     host.innerHTML = `<div class="modal" data-slash-modal><div class="panel"><h2>スラッシュ中継</h2>
-      <p class="note">別の端末（スマホ等）の担当者が入力したスラッシュを、表示画面の下の帯に出します。<b>つながらなくても得点操作・表示は止まりません</b>（スラッシュの投影だけが止まります）。使わない時はオフのままにしてください。</p>
+      <p class="note">別の端末（スマホ等）の担当者が入力したスラッシュを、表示画面の上の帯に出します（その問題の<b>正解・誤答・スルー</b>を押した時に出ます）。<b>つながらなくても得点操作・表示は止まりません</b>（スラッシュの投影だけが止まります）。使わない時はオフのままにしてください。</p>
       <div class="row"><label><input type="checkbox" data-slash-on ${relay.prefs.on ? 'checked' : ''}> スラッシュ中継を使う</label></div>
       <div class="row" style="margin-top:8px"><label>中継URL <input type="url" data-slash-url size="42" placeholder="https://xxxx.pages.dev" value="${esc(relay.prefs.url)}" autocomplete="off"></label></div>
       <div class="row" style="margin-top:8px"><label>合言葉 <input type="password" data-slash-key size="24" value="${esc(relay.prefs.key)}" autocomplete="off"></label>

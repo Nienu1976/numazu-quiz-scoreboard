@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseQno, parseQuestionsBytes, parseQuestionsText } from '../questions';
+import { describeColumns, parseQno, parseQuestionsBytes, parseQuestionsText } from '../questions';
 
 const q = (t: string) => parseQuestionsText(t);
 
@@ -26,6 +26,37 @@ describe('問題文CSV', () => {
   it('問題文に引用符なしのカンマがあっても、最後の列はつなげる', () => {
     expect(q('5,甲、乙,丙の問題\n').questions[0]).toEqual({ qno: 5, text: '甲、乙,丙の問題' });
     expect(q('番号,問題文\n5,a,b\n').questions[0]!.text).toBe('a,b');
+  });
+  it('解答列は見出し名（解答・答え・正解）で判断し、列順は自由', () => {
+    for (const name of ['解答', '答え', '正解', ' 解 答 ']) {
+      const r = q(`${name},問題文,No\nこたえ,もんだい,101\n,つぎ,102\n`);
+      expect(r.questions).toEqual([{ qno: 101, text: 'もんだい', answer: 'こたえ' }, { qno: 102, text: 'つぎ' }]);
+      expect(r.answerColumn).toBe(name.trim());
+    }
+    expect(q('番号,解答（読み）,問題文,解答\n1,よみ,もん,こた\n').questions[0]).toEqual({ qno: 1, text: 'もん', answer: 'こた' });
+    expect(q('番号,問題文,解答（読み）\n1,もん,よみ\n').questions[0]!.answer).toBe('よみ');
+    expect(q('番号\t解答\t問題文\n3\tこたえ\tもんだい\n').questions).toEqual([{ qno: 3, text: 'もんだい', answer: 'こたえ' }]);
+  });
+  it('見出しが違う列は解答にしない（位置で推測しない）', () => {
+    for (const name of ['備考', '解答者', '正解数']) {
+      const r = q(`番号,問題文,${name}\n1,もん,x\n`);
+      expect(r.answerColumn).toBeNull();
+      expect(r.questions).toEqual([{ qno: 1, text: 'もん' }]);
+    }
+    expect(describeColumns(q('番号,問題文\n1,a\n'))).toContain('解答列: 見つからず');
+    expect(describeColumns(q('番号,問題文,答え\n1,a,b\n'))).toContain('解答列: 「答え」列を使用');
+  });
+  it('見出しなしの3列は解答にせず、従来どおり読んで注意を出す', () => {
+    const r = q('101,あ,い\n');
+    expect(r.questions).toEqual([{ qno: 101, text: 'あ,い' }]);
+    expect(r.warnings[0]).toContain('見出し行');
+  });
+  it('問題文の列は「問題文」を「問題」より優先。番号の見出しが無くても数字の1列目は番号', () => {
+    expect(q('問題,番号,問題文\n第一,5,本文\n').questions).toEqual([{ qno: 5, text: '本文' }]);
+    expect(q('管理,問題文\n7,本文\n').questions).toEqual([{ qno: 7, text: '本文' }]);
+  });
+  it('問題文の先頭の「Q 」「Q.」は除く（投影側で付けるので二重にしない）', () => {
+    expect(q('1,Q. あ\n2,Q　い\n3,QRコードとは？').questions.map((x) => x.text)).toEqual(['あ', 'い', 'QRコードとは？']);
   });
   it('タブ区切り（表計算ソフトからのコピー）', () => {
     expect(q('番号\t問題文\n3\tテスト、です\n').questions).toEqual([{ qno: 3, text: 'テスト、です' }]);

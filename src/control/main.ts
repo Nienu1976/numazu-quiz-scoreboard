@@ -23,7 +23,7 @@ import {
 import {
   addPlayers, defaultGroupCount, moveInOrder, playOrder, r2QuestionNo, emptyData, loadData, makeGroups, r1Dispatch, r1Finalized, r1State, r1Undo,
   r1Unfinalize, r2Dispatch, r2State, r2Undo, r2Unfinalize, removePlayer, resetGroups, saveData, swapSeats,
-  updatePlayer, calcUnits, r2Key, uDispatch, uState, type AppData, type Tab,
+  updatePlayer, calcUnits, lastJudgedQno, r2Key, uDispatch, uState, type AppData, type Tab,
 } from './store';
 
 let data: AppData = loadData();
@@ -43,6 +43,8 @@ function broadcast(cues?: DisplayCue[]) {
   const payload = ip ?? championPatch(buildPayload(data));
   ch.postMessage({ type: 'state', payload, ...(!ip && cues?.length ? { cues } : {}) } satisfies ChannelMessage);
   try { slashRelay.setTarget(slashTargetOf(payload)); } catch { /* 中継の不具合は得点操作に影響させない */ }
+  // 判定済みの問題のスラッシュを投影する（表示画面が state を受け取った後に送る）
+  try { slashRelay.setJudged(lastJudgedQno(data)); } catch { /* 同上 */ }
 }
 ch.onmessage = (e: MessageEvent<ChannelMessage>) => {
   if (e.data.type === 'hello') { broadcast(); try { slashRelay.resendLast(); } catch { /* 無視 */ } }
