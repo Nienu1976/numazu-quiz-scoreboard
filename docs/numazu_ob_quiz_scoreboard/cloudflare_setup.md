@@ -142,5 +142,7 @@ npm test
 - D1 `numazu-entry`（APAC）作成、マイグレーション 0001〜0003 適用済み。バインディング `DB` は `site/wrangler.toml` から自動適用
 - Turnstile ウィジェット `numazu-quiz-entry`（ドメイン numazu-quiz-scoreboard.pages.dev）。公開キーは `wrangler.toml` の `[vars]`、`TURNSTILE_SECRET` は Pages の secret（値は記録しない）
   - 注意: `wrangler.toml` があるプロジェクトでは、ダッシュボード/API で入れた平文の環境変数は無視される。平文は `[vars]`、秘密は secret に入れる
-- 未設定: Cloudflare Access（Zero Trust が未有効化。`/admin` と `/api/admin/*` は現在 401 で閉じている）、`SLASH_KEY_HASHES`、シート連携
+- Cloudflare Access: チーム `koudaihai.cloudflareaccess.com`、アプリ `numazu-quiz-admin`（`/admin` と `/api/admin` を保護、セッション24時間）、ポリシー「運営のみ」でメールアドレス5件を許可（アドレスはここに書かない。Zero Trust → Access → Applications で確認・追加）。`CF_ACCESS_TEAM_DOMAIN`/`CF_ACCESS_AUD` は `wrangler.toml` の `[vars]`
+  - APIトークンにログイン方式（IdP）の編集権限がなく、One-time PIN の追加は画面操作が必要
+- 未設定: `SLASH_KEY_HASHES`、シート連携
 - 失敗した試み: クラウドセッションから `wrangler pages deploy` は不可。ネットワーク secret がアップロード用の一時JWTを上書きし `check-missing` が 8000013 で失敗するため。GitHub 連携に切り替えた
