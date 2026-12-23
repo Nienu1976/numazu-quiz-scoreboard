@@ -86,4 +86,9 @@ describe('問題文CSV', () => {
     const utf8 = new TextEncoder().encode('\uFEFF問題番号,問題文\n1,い').buffer;
     expect(parseQuestionsBytes(utf8).questions).toEqual([{ qno: 1, text: 'い' }]);
   });
+  it('1行目に表題があっても、下の行の見出しを見つけて解答列を使う', () => {
+    const r = q('宏大杯 問題,,\n番号,問題文,正答\n1,もん,こた\n2,もん2,こた2\n');
+    expect(r.questions).toEqual([{ qno: 1, text: 'もん', answer: 'こた' }, { qno: 2, text: 'もん2', answer: 'こた2' }]);
+    expect(r.warnings).toEqual([]);
+  });
 });

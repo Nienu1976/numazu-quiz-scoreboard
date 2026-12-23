@@ -39,13 +39,16 @@ function parseRows(rows: string[][], delim: string, join: boolean): ParsedQuesti
   const warnings: string[] = [];
   if (!rows.length) return { questions: [], warnings: ['データがありません'], header: false, answerColumn: null };
 
-  // ヘッダ判定: 1行目のどれかが見出し語（問題番号・問題文・解答 など）なら見出し行
-  const h = rows[0]!.map(norm);
+  // ヘッダ判定: 先頭10行のうち、見出し語（問題番号・問題文・解答 など）がある最初の行を見出し行とする。
+  // 1行目に表題（「第1回 問題」など）がある表にも対応。見出し行より上の行は読まない
+  const isHead = (r: string[]) => { const x = r.map(norm); return (find(x, NO_ALIASES) >= 0 || find(x, TEXT_ALIASES) >= 0 || findAnswer(x) >= 0) && parseQno(r[0] ?? '') === null; };
+  const hi = rows.slice(0, 10).findIndex(isHead);
+  const header = hi >= 0;
+  const h = (header ? rows[hi]! : rows[0]!).map(norm);
   let hn = find(h, NO_ALIASES);
   let ht = find(h, TEXT_ALIASES);
   const ha = findAnswer(h);
-  const header = (hn >= 0 || ht >= 0 || ha >= 0) && parseQno(rows[0]![0] ?? '') === null;
-  const body = header ? rows.slice(1) : rows;
+  const body = header ? rows.slice(hi + 1) : rows;
   if (header) {
     // 見出しで分からない列は位置で補う（解答の列は使わない）
     if (ht < 0) ht = [1, 0, 2].find((i) => i !== hn && i !== ha && i < h.length) ?? 0;
@@ -64,7 +67,7 @@ function parseRows(rows: string[][], delim: string, join: boolean): ParsedQuesti
   const out = new Map<number, Question>();
   let seq = 0;
   body.forEach((r, i) => {
-    const line = i + 1 + (header ? 1 : 0);
+    const line = i + 1 + (header ? hi + 1 : 0);
     const qno = noCol < 0 ? ++seq : parseQno(r[noCol] ?? '');
     const t = cell(r, textCol).replace(/^[QＱ]\d{0,5}[.．]?[\s　]+/, ''); // 先頭の「Q 」は投影側で付けるので除く
     let answer = ansCol < 0 ? '' : cell(r, ansCol);
