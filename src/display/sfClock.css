@@ -1,0 +1,50 @@
+/* 準決勝の残り時間。2D なので楕円・グラデーションなし。後方席から読む大きさ */
+.sfclock{position:absolute;left:50%;top:8.4cqw;transform:translateX(-50%);z-index:7;display:none;pointer-events:none;color:var(--ink)}
+.sfclock.on{display:block}
+/* 軽量2Dは見出しが少し高いので下げる */
+.rnd.on~.sfclock{top:10cqw}
+.sfclock .rp{position:absolute;top:-1.6cqw;height:2cqw;width:.5cqw;background:var(--kinari2)}
+.sfclock .rp.l{left:5cqw}.sfclock .rp.r{right:5cqw}
+.sfc-board{position:relative;background:var(--koku);border:.3cqw solid #000;border-top:.7cqw solid var(--shiro);border-bottom:.8cqw solid var(--aka);padding:.8cqw 1cqw .9cqw}
+.sfc-main{display:flex;align-items:stretch;gap:1cqw}
+.sfc-label{width:11cqw;display:flex;align-items:center;justify-content:center;text-align:center;background:var(--aka);color:var(--shiro);border:.3cqw solid var(--shiro);font:400 3cqw "Dela Gothic One",sans-serif}
+.stage .sfc-label{line-height:1.25}
+.sfc-time{white-space:nowrap}
+.sfc-d,.sfc-colon{display:inline-block;vertical-align:top;height:12cqw;text-align:center;font:900 12.6cqw "Big Shoulders Stencil Display",Impact,sans-serif}
+.stage .sfc-d,.stage .sfc-colon{line-height:12cqw}
+.sfc-d{position:relative;width:9.4cqw;margin-left:.5cqw;background:var(--kinari);border:.25cqw solid #000}
+.sfc-d:first-child{margin-left:0}
+/* 札めくりの蝶番 */
+.sfc-d::after{content:"";position:absolute;left:0;right:0;top:50%;border-top:.18cqw solid #000}
+.sfc-colon{width:3.4cqw;color:var(--kinari)}
+.sfc-crates{display:grid;grid-template-columns:repeat(7,1fr);gap:.6cqw;margin-top:.8cqw;height:2.2cqw}
+.sfc-crates span{position:relative;border:.22cqw solid var(--kinari2);background:#0a1a33}
+.sfc-crates i{position:absolute;left:0;top:0;bottom:0;background:var(--kinari)}
+.sfc-up{display:none}
+/* 残り1分: 黄の札 */
+.sfclock.warn .sfc-label{background:var(--p-y);color:var(--ink)}
+.sfclock.warn .sfc-d,.sfclock.warn .sfc-crates i{background:var(--p-y)}
+.sfclock.warn .sfc-board{border-top-color:var(--p-y)}
+.sfclock.warn .sfc-label{animation:sfc-in .6s ease-out}
+/* 残り10秒: 赤の札が1秒ごとに打つ */
+.sfclock.last .sfc-d{background:var(--aka);color:var(--shiro);border-color:var(--shiro)}
+.sfclock.last .sfc-crates i{background:var(--aka)}
+.sfclock.last .sfc-board{border-color:var(--aka);border-width:.8cqw .5cqw}
+.sfclock.last .sfc-label{background:var(--shiro);color:var(--aka);border-color:var(--aka)}
+/* 一時停止 */
+.sfclock.paused .sfc-label{background:var(--p-y);color:var(--ink);font-size:2.5cqw;animation:none}
+.sfclock.paused .sfc-d{background:#8f8a7c;color:var(--ink);border-color:#000}
+.sfclock.paused .sfc-crates i{background:#8f8a7c}
+/* 札めくり: 上半分に下りた札が開く。高さだけを動かす（transform を使うと3Dの描画に重ねたとき欠けることがあった） */
+.sfc-d.flip::before{content:"";position:absolute;left:0;right:0;top:0;height:0;background:var(--koku);animation:sfc-flip .22s linear}
+/* タイムアップ: 短く見せてから畳む */
+.sfclock.up .sfc-board{visibility:hidden}
+.sfclock.up .rp{display:none}
+.sfclock.up .sfc-up{display:flex;position:absolute;inset:0;align-items:center;justify-content:center;white-space:nowrap;background:var(--aka);color:var(--shiro);border:.6cqw solid var(--shiro);outline:.3cqw solid #000;font:400 6.4cqw "Dela Gothic One",sans-serif;animation:sfc-in .5s ease-out}
+.sfclock.folding{transition:transform .5s ease-in;transform:translateX(-50%) scaleY(0);transform-origin:50% 0}
+.sfframe{position:absolute;inset:0;z-index:7;border:1cqw solid var(--aka);display:none;pointer-events:none}
+.sfframe.on{display:block}
+.sfframe.dim{opacity:.35}
+.sfclock.lite,.sfclock.lite *,.sfframe.lite{animation:none!important;transition:none!important}
+@keyframes sfc-flip{from{height:50%}to{height:0}}
+@keyframes sfc-in{from{transform:scale(1.25)}to{transform:scale(1)}}

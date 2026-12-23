@@ -1,7 +1,7 @@
 // 表示画面（プロジェクター用）。操作画面から BroadcastChannel で受け取った状態を描画するだけ。
 // 本名・ふりがな・連絡先は型にも存在しないため、ここには届かない。
 import './style.css';
-import { CHANNEL_NAME, type ChannelMessage, type DisplayCue, type DisplayPayload, type PlateKey } from '../shared/protocol';
+import { CHANNEL_NAME, type ChannelMessage, type DisplayCue, type DisplayPayload, type DisplayRound, type PlateKey } from '../shared/protocol';
 import { slashTargetOf } from '../shared/slashTarget';
 import { createSlashBand } from './slashBand';
 import { createResultView } from './resultView';
@@ -9,6 +9,8 @@ import { resultModel } from './result';
 import { createR2View } from './r2view';
 import { CueGate, SlashGate } from './gate';
 import { createIntroView } from './intro';
+import { createSfClock } from './sfClock';
+import { SfReveal, type SfShow } from './sfShow';
 import { createRoundsView } from './rounds';
 import { nameHtml, nameLines, watchNames } from './name';
 
@@ -65,7 +67,7 @@ const PLATE_VAR: Record<PlateKey, string> = { red: 'var(--p-r)', blue: 'var(--p-
 const PLATE_JA: Record<PlateKey, string> = { red: '赤', blue: '青', yellow: '黄', green: '緑' };
 
 function showPlain(html: string) {
-  sfHud();
+  leaveSf();
   introView.el.classList.remove('on');
   roundsView.el.classList.remove('on');
   plain.innerHTML = html;
@@ -75,25 +77,35 @@ function showPlain(html: string) {
   view.setActive(false);
 }
 
-// SF: 残り時間は2DのHUDで最大表示（3Dの時計塔は飾り）
-const sfEl = document.createElement('div');
-sfEl.className = 'sfhud';
-sfEl.style.cssText = 'position:absolute;left:50%;top:9cqw;transform:translateX(-50%);z-index:8;display:none;align-items:center;gap:2cqw;background:#1f2b26;border:.25cqw solid #000;padding:.6cqw 3cqw;color:#eef0e6;font:900 8cqw "Big Shoulders Stencil Display",Impact,sans-serif;pointer-events:none';
-stage.appendChild(sfEl);
-let sfTick: number | undefined;
-function sfHud(t?: { started: boolean; running: boolean; timeUp: boolean; remainingMs: number; sentAt: number }) {
-  window.clearInterval(sfTick);
-  if (!t) { sfEl.style.display = 'none'; return; }
-  sfEl.style.display = 'flex';
-  const upd = () => {
-    const rem = Math.max(0, t.remainingMs - (t.running ? Date.now() - t.sentAt : 0));
-    const s = Math.ceil(rem / 1000);
-    const label = t.timeUp || rem === 0 ? '終了' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    const note = t.timeUp ? 'タイムアップ' : t.started && !t.running ? '一時停止中' : '残り';
-    sfEl.innerHTML = `<span style="font:400 1.8cqw 'Dela Gothic One',sans-serif;color:${t.timeUp ? '#c8102e' : '#d8ccad'}">${note}</span><b style="${t.timeUp || rem === 0 ? 'color:#c8102e' : ''}">${label}</b>`;
-  };
-  upd();
-  sfTick = window.setInterval(upd, 250);
+// 準決勝: 残り時間の板と、得点の伏せ札・結果発表の進行
+const sfClock = createSfClock(stage);
+const sfReveal = new SfReveal();
+let sfNow: { p: DisplayPayload; show: SfShow } | null = null;
+function leaveSf() { sfNow = null; sfClock.update(undefined); }
+/** 時間の経過で変わるもの（光の消灯・発表の1人ずつ）を盤面へ反映する */
+window.setInterval(() => {
+  if (!sfNow) return;
+  const { p, show: before } = sfNow;
+  const r = p.round!;
+  const now = Date.now();
+  const show = sfReveal.view(now);
+  if (JSON.stringify(show) !== JSON.stringify(before)) {
+    sfNow = { p, show };
+    const at = (no: number) => r.seats.findIndex((s) => s.seatNo === no);
+    const cues: DisplayCue[] = show.open.filter((no) => !before.open.includes(no)).map((no) => ({ id: `sf-open-${no}`, group: r.unitIndex, kind: 'sfOpen', seat: at(no) }));
+    if (show.after && !before.after) cues.push({ id: 'sf-after', group: r.unitIndex, kind: 'sfAfter' });
+    if (show.final && !before.final) cues.push({ id: 'sf-final', group: r.unitIndex, kind: 'sfFinal' });
+    drawRound(r, cues.length ? cues : undefined, show);
+  }
+  try { resultView.update(sfReveal.busy(now) ? null : resultModel(p), false); } catch { /* 結果画面の不具合で本体の表示を止めない */ }
+}, 100);
+
+const flat2d = /[?&]flat=1/.test(location.search);
+/** 札が並ぶ画面は3D（2Rと同じ札・正面カメラ）。?flat=1 で2Dのフォールバック表示 */
+function drawRound(r: DisplayRound, cues: DisplayCue[] | undefined, show?: SfShow) {
+  if (!flat2d) return view.applyRound(r, cues, show);
+  roundsView.round(r, cues, show);
+  if (r.phase === 'done') resultView.bandShown(); // 2D表示の「終了」帯は即時に出る
 }
 
 const gate = new CueGate();
@@ -104,21 +116,25 @@ function onState(p: DisplayPayload, cues?: DisplayCue[]) {
   try { slashBand.onQuestion(slashTargetOf(p).qno); } catch { /* スラッシュ帯の不具合で本体の表示を止めない */ }
   const d = gate.handle(p, cues);
   if (d.mode === 'ignore') return; // 再生済みの演出の重複受信
+  const sf = p.stage === 'round' && p.round?.kind === 'SF' ? p.round : null;
+  if (sf) {
+    sfReveal.update(sf, d.mode === 'play' ? d.cues : undefined, Date.now());
+    sfNow = { p, show: sfReveal.view(Date.now()) };
+  } else sfNow = null;
   // セット結果画面: 終了の操作（groupEnd）なら帯のあとで、それ以外（再読み込み・組の切替など）はすぐに出す
-  try { resultView.update(resultModel(p), d.mode === 'play' && d.cues.some((c) => c.kind === 'groupEnd')); } catch { /* 結果画面の不具合で本体の表示を止めない */ }
+  try { resultView.update(sf && sfReveal.busy(Date.now()) ? null : resultModel(p), d.mode === 'play' && d.cues.some((c) => c.kind === 'groupEnd')); } catch { /* 結果画面の不具合で本体の表示を止めない */ }
   const R3D = new Set(['3R-A', '3R-B', 'ExR2', 'F', 'SF', '3R-C']);
-  if (p.stage === 'round' && p.round && R3D.has(p.round.kind) && !/[?&]flat=1/.test(location.search)) {
-    // 札が並ぶ画面は3D（2Rと同じ札・正面カメラ）。?flat=1 で2Dのフォールバック表示
+  if (p.stage === 'round' && p.round && R3D.has(p.round.kind) && !flat2d) {
     introView.el.classList.remove('on');
     roundsView.el.classList.remove('on');
     plain.classList.remove('on');
     hd.style.display = '';
     view.setActive(true);
-    view.applyRound(p.round, d.mode === 'play' ? d.cues : undefined);
-    sfHud(p.round.kind === 'SF' ? p.round.timer : undefined);
+    drawRound(p.round, d.mode === 'play' ? d.cues : undefined, sfNow?.show);
+    updateClock(p.round, d.mode === 'play' ? d.cues : []);
     return;
   }
-  sfHud();
+  if (!sf) leaveSf();
   if ((p.stage === 'round' && p.round) || (p.stage === 'course' && p.course) || (p.stage === 'exr1' && p.exr1)) {
     plain.classList.remove('on');
     hd.style.display = 'none';
@@ -130,7 +146,7 @@ function onState(p: DisplayPayload, cues?: DisplayCue[]) {
     // コース選択は 3D の桟橋（下段）＋2D HUD。それ以外の 2D 画面は3Dキャンバスを使わない
     if (p.course) { view.setActive(true); view.applyCourse(p.course, cues); }
     roundsView.el.classList.toggle('c3d', !!p.course);
-    if (p.round) { roundsView.round(p.round, cues); if (p.round.phase === 'done') resultView.bandShown(); } // 2D表示の「終了」帯は即時に出る
+    if (p.round) { drawRound(p.round, cues, sfNow?.show); updateClock(p.round, cues ?? []); }
     else if (p.course) roundsView.course(p.course, cues);
     else if (p.exr1) roundsView.exr1(p.exr1);
     return;
@@ -167,6 +183,11 @@ function onState(p: DisplayPayload, cues?: DisplayCue[]) {
       `<div class="r1row" style="--c:${PLATE_VAR[r.plate]}"><b>${r.rank}</b>${nameHtml(nameLines(r.displayName, r.displayName2), '')}<i>${PLATE_JA[r.plate]}</i></div>`).join('')}</div>`);
   }
   showPlain('<div class="msg">操作画面からの送信待ち…</div>');
+}
+
+function updateClock(r: DisplayRound, cues: DisplayCue[]) {
+  if (r.kind !== 'SF') return leaveSf();
+  sfClock.update(r.timer, { key: r.unitKey, timeUpNow: cues.some((c) => c.kind === 'timeUp'), done: r.phase === 'done' });
 }
 
 const ch = new BroadcastChannel(CHANNEL_NAME);

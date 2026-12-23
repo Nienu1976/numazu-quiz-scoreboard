@@ -4,6 +4,7 @@
 import './rounds.css';
 import { nameHtml, nameLines } from './name';
 import type { DisplayCourse, DisplayCue, DisplayExr1, DisplayRound, DisplayRoundSeat, PlateKey } from '../shared/protocol';
+import type { SfShow } from './sfShow';
 
 const CLS: Record<PlateKey, string> = { red: 'r', blue: 'b', yellow: 'y', green: 'g' };
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -31,15 +32,26 @@ const winVal = (s: DisplayRoundSeat) => `<span class="num">${s.winOrder ?? ''}<s
 const cols = (n: number) => (n <= 6 ? Math.max(n, 1) : n <= 10 ? 5 : n <= 12 ? 6 : 7);
 const grid = (n: number, c: number, inner: string, extra = '') => `<div class="cards" style="grid-template-columns:repeat(${c},minmax(0,1fr));--fs:${fsFor(c)}cqw;${extra}">${inner}</div>`;
 
-function roundHtml(r: DisplayRound): string {
+/** 準決勝の札: 得点と勝ち抜けは結果発表まで伏せる（受信した status は使わない） */
+function sfCard(s: DisplayRoundSeat, i: number, sf: SfShow | undefined, dim: boolean): string {
+  const flash = sf?.flash[i];
+  const pass = !!sf?.final && sf.winners.includes(s.seatNo), tie = !!sf?.final && sf.tied.includes(s.seatNo), open = !!sf?.open.includes(s.seatNo);
+  const num = `<span class="num">${String(s.score).replace('-', '−')}<small>点</small></span>`;
+  const val = flash ? `<span class="judge">${flash === 'ok' ? '○正解' : '×誤答'}</span>` : open ? num : '<span class="num q">?</span>';
+  const side = flash || !open ? '' : `<span class="sub">${tie ? '同点' : ''}<b>${sf!.place[s.seatNo]}位</b></span>`;
+  const st = [pass ? 'win' : '', tie ? 'tie' : '', flash ? `j-${flash}` : '', (sf?.final && !pass && !tie) || dim ? 'sdim' : '', open ? '' : 'hid'].join(' ');
+  return card({ ...s, status: 'play' }, i, val, side, { st, chip: dim ? '' : pass ? '<span class="chip top">勝ち抜け</span>' : '' });
+}
+
+function roundHtml(r: DisplayRound, sf?: SfShow): string {
   const left = Math.max(0, r.seatsToWin - r.winCount);
   const leftRule: [string, string, string] = [`${left}<em>人</em>`, '勝ち抜け枠 残り', 'rd'];
   // サドンデス: 対象者だけを大きく
-  if (r.phase === 'sd' || r.phase === 'needSD') {
+  if ((r.phase === 'sd' || r.phase === 'needSD') && !(r.kind === 'SF' && sf?.final)) {
     const n = r.seats.length;
     const tgt = (x: DisplayRoundSeat) => r.sdPlayers.includes(x.seatNo);
     return head('SD', 'サドンデス', r.label + (r.phase === 'needSD' ? '　同点・開始待ち' : ''), [['1<em>問</em>', '正解で勝ち抜け'], ...(r.sdRemaining !== undefined ? [[`${r.sdRemaining}<em>問</em>`, '残り問題数', 'rd'] as [string, string, string]] : []), leftRule], r.questionNo) +
-      `<div class="body">${grid(n, cols(n), r.seats.map((s, i) => card(s, i, tgt(s) ? `<span class="sub">サドンデス<b>${s.status === 'win' ? '勝ち抜け' : s.status === 'out' ? '失格' : '対象'}</b></span>` : numO(s.o + s.score + s.c, ''), '', { st: stOf(s) + (tgt(s) ? ' sdt' : ' sdim'), chip: tgt(s) ? '<span class="chip sdchip">サドンデス</span>' : '' })).join(''))}</div>`;
+      `<div class="body">${grid(n, cols(n), r.seats.map((s, i) => card(s, i, tgt(s) ? `<span class="sub">サドンデス<b>${s.status === 'win' ? '勝ち抜け' : s.status === 'out' ? '失格' : '対象'}</b></span>` : r.kind === 'SF' && !r.sfReveal ? '<span class="num q">?</span>' : numO(s.o + s.score + s.c, ''), '', { st: stOf(s) + (tgt(s) ? ' sdt' : ' sdim'), chip: tgt(s) ? '<span class="chip sdchip">サドンデス</span>' : '' })).join(''))}</div>`;
   }
   const n = r.seats.length;
   switch (r.kind) {
@@ -58,15 +70,9 @@ function roundHtml(r: DisplayRound): string {
     case 'ExR2':
       return head('ExR', '敗者復活　脱落式筆記', r.label + '　第2部（早押し）', [['4○', '勝ち抜け'], ['1×', '失格', 'dk'], leftRule], r.questionNo) +
         `<div class="body">${grid(n, cols(n), r.seats.map((s, i) => card(s, i, s.status === 'win' ? winVal(s) : numO(s.o), s.status === 'win' ? '' : xs(1, s.x), { st: stOf(s) })).join(''))}</div>`;
-    case 'SF': {
-      const t = r.timer;
-      const sorted = [...r.seats].sort((a, b) => b.score - a.score);
-      const tieAtBorder = sorted.length > 2 && sorted[1]!.score === sorted[2]!.score;
-      const top = new Set(tieAtBorder ? [] : sorted.slice(0, 2).filter((s) => s.score > 0).map((s) => s.seatNo));
-      return head('SF', '準決勝　7分間タイムレース', r.label, [['○<em>＋1</em>', '正解'], ['×<em>−1</em>', '誤答'], ['2<em>人</em>', '終了時の上位が勝ち抜け', 'rd']], r.questionNo) +
-        `<div class="body"><div class="sf"><div class="timer ${t && t.started && !t.running && !t.timeUp ? 'paused' : ''}" id="sfTimer" data-rem="${t?.remainingMs ?? 0}" data-at="${t?.sentAt ?? 0}" data-run="${t?.running ? 1 : 0}"><span>残り</span><b id="sfTime">7:00</b>${t?.timeUp ? '<span class="tu">タイムアップ</span>' : ''}<span class="bar" style="display:block"><i id="sfBar" style="width:100%"></i></span></div>
-        ${grid(n, Math.min(Math.max(n, 1), 7), r.seats.map((s, i) => card(s, i, s.status === 'win' ? winVal(s) : numO(s.score, '点'), '', { st: s.status === 'win' ? 'win' : top.has(s.seatNo) ? 'lead' : '', chip: top.has(s.seatNo) ? '<span class="chip top">上位</span>' : '' })).join(''))}</div></div>`;
-    }
+    case 'SF':
+      return head('SF', '準決勝　7分間タイムレース', r.label + (r.timer?.timeUp ? '　タイムアップ' : ''), [['○<em>＋1</em>', '正解'], ['×<em>−1</em>', '誤答'], ['2<em>人</em>', '終了時の上位が勝ち抜け', 'rd']], r.questionNo) +
+        `<div class="body"><div class="sf ${sf?.after ? 'after' : ''}">${grid(n, sf?.after ? Math.ceil(n / 2) : Math.min(Math.max(n, 1), 7), r.seats.map((s, i) => sfCard(s, i, sf, false)).join(''))}</div></div>`;
     case 'F':
       return head('F', '決勝　10○2休', r.label, [['10○', '優勝'], ['×<em>2問休み</em>', '誤答']], r.questionNo) +
         `<div class="body f">${grid(n, Math.min(Math.max(n, 1), 4), r.seats.map((s, i) => card(s, i, s.status === 'win' ? `<span class="num">優勝</span>` : numO(s.o), s.rest > 0 ? `<span class="restbox">休み あと<b>${s.rest}</b>問</span>` : '', { st: s.status === 'win' ? 'win' : s.rest > 0 ? 'rest' : '', mid: `<div class="fm">${pips(10, s.o)}<span>優勝まで あと${Math.max(0, 10 - s.o)}○</span></div>` })).join(''))}</div>`;
@@ -96,7 +102,7 @@ function exr1Html(e: DisplayExr1): string {
 export interface RoundsView {
   el: HTMLElement;
   /** cues が無ければ演出なしで即時反映 */
-  round(r: DisplayRound, cues?: DisplayCue[]): void;
+  round(r: DisplayRound, cues?: DisplayCue[], sf?: SfShow): void;
   course(c: DisplayCourse, cues?: DisplayCue[]): void;
   exr1(e: DisplayExr1): void;
 }
@@ -106,51 +112,30 @@ export function createRoundsView(stage: HTMLElement): RoundsView {
   el.className = 'rnd';
   if (/[?&]lite=1/.test(location.search) || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) el.classList.add('lite');
   stage.appendChild(el);
-  let tick: number | undefined;
 
   const animate = (cues?: DisplayCue[]) => {
     (cues ?? []).forEach((c) => {
       if (c.seat === undefined) return;
-      const cls = c.kind === 'correct' ? 'a-correct' : c.kind === 'wrong' ? 'a-wrong' : c.kind === 'win' ? 'a-win' : c.kind === 'lose' ? 'a-lose' : '';
+      const cls = c.kind === 'correct' || c.kind === 'sfOpen' ? 'a-correct' : c.kind === 'wrong' ? 'a-wrong' : c.kind === 'win' ? 'a-win' : c.kind === 'lose' ? 'a-lose' : '';
       const card = cls ? el.querySelector<HTMLElement>(`.card[data-seat="${c.seat}"]`) : null;
       if (card) card.classList.add(cls);
     });
   };
   const endBand = (r: DisplayRound) => (r.phase === 'done' ? `<div class="band-end">${esc(r.label)} 終了</div>` : '');
 
-  function startTimer() {
-    window.clearInterval(tick);
-    const t = el.querySelector<HTMLElement>('#sfTimer');
-    if (!t) return;
-    const upd = () => {
-      const rem0 = Number(t.dataset.rem), at = Number(t.dataset.at), run = t.dataset.run === '1';
-      const rem = Math.max(0, rem0 - (run ? Date.now() - at : 0));
-      const s = Math.ceil(rem / 1000);
-      const b = el.querySelector<HTMLElement>('#sfTime')!;
-      b.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-      b.classList.toggle('up', rem === 0);
-      const bar = el.querySelector<HTMLElement>('#sfBar');
-      if (bar) bar.style.width = `${Math.min(100, (rem / (7 * 60000)) * 100)}%`;
-    };
-    upd();
-    tick = window.setInterval(upd, 250);
-  }
-
   return {
     el,
-    round(r, cues) {
-      el.innerHTML = roundHtml(r) + endBand(r);
+    round(r, cues, sf) {
+      // 準決勝は「終了」帯を出し続けない（札を主役にする）
+      el.innerHTML = roundHtml(r, sf) + (r.kind === 'SF' ? '' : endBand(r));
       animate(cues);
-      if (r.kind === 'SF') startTimer(); else window.clearInterval(tick);
-      if (cues?.some((c) => c.kind === 'timeUp')) el.querySelector('.timer')?.classList.add('a-wrong');
     },
     course(c, cues) {
-      window.clearInterval(tick);
       const spin = !!cues?.some((x) => x.kind === 'roulette');
       el.innerHTML = courseHtml(c, spin);
       el.classList.toggle('spinning', spin);
       if (spin) window.setTimeout(() => { el.querySelector('.spin')?.remove(); el.classList.remove('spinning'); }, 4200); // 暫定: 意味が未確定のためシンプルな回転のみ
     },
-    exr1(e) { window.clearInterval(tick); el.innerHTML = exr1Html(e); },
+    exr1(e) { el.innerHTML = exr1Html(e); },
   };
 }

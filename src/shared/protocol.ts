@@ -31,6 +31,11 @@ export interface DisplayRound {
   champStep?: number;
   /** サドンデス中の残り問題数（SD中のみ） */
   sdRemaining?: number;
+  /**
+   * SF: 「結果発表」を押した後だけ入る。無い間、表示画面は得点と順位を伏せる。
+   * order は engine の順位（席番。1位→最下位）、winners は勝ち抜け、tied は勝ち抜け枠の同点（サドンデス待ち・実施中）。
+   */
+  sfReveal?: { order: number[]; winners: number[]; tied: number[] };
   /** 3R-C: 封筒（問題番号＋冒頭1単語）。used=出題済み、current=いま出題中 */
   envelopes?: { id: string; questionNo: number; initial: string; used: boolean; current: boolean }[];
   /** SF: 残り時間。表示側は remainingMs を sentAt 時点の値として、running の間ローカルで減らす */
@@ -98,6 +103,10 @@ export type CueKind =
   | 'roulette'  // 3R コース選択: ルーレット演出を流す（中身は表示側）
   | 'timeUp'    // SF タイムアップ
   | 'introNext' // 1R結果発表を1段進める（step = 進んだ先の段）
+  | 'sfReveal'  // SF 結果発表を押した（下位から順に得点を開ける）
+  | 'sfOpen'    // 表示画面の内部用: SF の得点を1人分開けた
+  | 'sfFinal'   // 表示画面の内部用: SF の発表が終わって勝ち抜けを強調
+  | 'sfAfter'   // 表示画面の内部用: SF のタイムアップ表示を畳み終えて札を並べ直す
   | 'champNext'; // 優勝演出を1段進める（step: 1=準優勝以下, 2=出航）
 export interface DisplayCue { id: string; group: number; kind: CueKind; seat?: number; step?: number; /** roulette: 止まるコース（0=A,1=B,2=C）。操作画面で指定 */ courseIndex?: number }
 

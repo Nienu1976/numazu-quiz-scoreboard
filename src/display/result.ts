@@ -38,6 +38,7 @@ export function resultModel(p: DisplayPayload): ResultModel | null {
   if (p.stage === 'round' && p.round) {
     const r = p.round;
     if (r.kind === 'F' || r.phase !== 'done' || !r.finalRanking || r.resultClosed) return null;
+    if (r.kind === 'SF' && !r.sfReveal) return null; // 結果発表を押すまで順位と得点を出さない
     return build(r.unitKey, `${ROUND_NAME[r.kind]}　${r.label}`, r.seats, r.finalRanking, r.kind);
   }
   return null;

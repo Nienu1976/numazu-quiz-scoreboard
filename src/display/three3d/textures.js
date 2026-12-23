@@ -82,12 +82,13 @@ function drawFit(ctx, text, x, y, maxW, size, minSize) {
     const plate = PALETTE.plate[player.c] || PALETTE.plate.g;
     const pad = String(index + 1).padStart(2, '0');
 
-    // 背景（通常: 明るい生成り、勝ち抜け: 白）
-    ctx.fillStyle = isWin ? PALETTE.shiro : PALETTE.kinari;
+    // 背景（通常: 明るい生成り、勝ち抜け: 白、準決勝の正解・誤答の瞬間: 赤・青で塗る）
+    const flashBg = player.flash === 'ok' ? PALETTE.aka : player.flash === 'ng' ? PALETTE.plate.b.bg : null;
+    ctx.fillStyle = flashBg || (isWin ? PALETTE.shiro : PALETTE.kinari);
     ctx.fillRect(0, 0, w, h);
 
     // わずかな木目ストライプ（フラットな離散色）
-    if (!isWin) {
+    if (!isWin && !flashBg) {
       ctx.fillStyle = '#ece3cc';
       for (let y = 110; y < h; y += 28) {
         ctx.fillRect(0, y, w, 4);
@@ -135,7 +136,7 @@ function drawFit(ctx, text, x, y, maxW, size, minSize) {
     ctx.fillRect(0, bandH, w, 6);
 
     // プレイヤー名（最も大きく、常に正面から読める）
-    ctx.fillStyle = PALETTE.ink;
+    ctx.fillStyle = flashBg ? PALETTE.shiro : PALETTE.ink;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     // 全角4文字（110px×4）までは基準のまま。2行名は名字／名前
@@ -176,7 +177,11 @@ function drawFit(ctx, text, x, y, maxW, size, minSize) {
     }
 
     // 状態枠アクセント
-    if (isWin) {
+    if (flashBg) {
+      ctx.lineWidth = 20;
+      ctx.strokeStyle = PALETTE.shiro;
+      ctx.strokeRect(20, 20, w - 40, h - 40);
+    } else if (isWin) {
       ctx.lineWidth = 14;
       ctx.strokeStyle = PALETTE.aka;
       ctx.strokeRect(12, 12, w - 24, h - 24);
@@ -340,6 +345,50 @@ function drawFit(ctx, text, x, y, maxW, size, minSize) {
   }
 
   /**
+   * 準決勝の黒板: 伏せ札 / 開けた得点 / 勝ち抜け / 同点 / 正解・誤答の瞬間
+   */
+  function drawSfTag(ctx, w, h, p) {
+    const fill = (bg) => { ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h); ctx.lineWidth = 8; ctx.strokeStyle = '#000000'; ctx.strokeRect(4, 4, w - 8, h - 8); };
+    const text = (t, x, y, font, color, align) => { ctx.font = font; ctx.fillStyle = color; ctx.textAlign = align || 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t, x, y); };
+    const stencil = (s) => `900 ${s}px "Big Shoulders Stencil Display", Impact, sans-serif`;
+    const dela = (s) => `400 ${s}px "Dela Gothic One", sans-serif`;
+    if (p.flash) {
+      fill(PALETTE.shiro);
+      const ok = p.flash === 'ok';
+      text(ok ? '○正解' : '×誤答', w / 2, h / 2 + 8, dela(136), ok ? PALETTE.aka : PALETTE.plate.b.bg);
+      return;
+    }
+    const mode = p.sf.mode;
+    if (mode === 'hidden') {
+      // 伏せ札: 藍の板に生成りの内枠と「?」
+      fill('#16325a');
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = PALETTE.kinari;
+      ctx.strokeRect(24, 24, w - 48, h - 48);
+      ctx.fillStyle = PALETTE.kinari;
+      ctx.fillRect(48, h / 2 - 8, 108, 16);
+      ctx.fillRect(w - 156, h / 2 - 8, 108, 16);
+      text('?', w / 2, h / 2 + 14, stencil(210), PALETTE.kinari);
+      return;
+    }
+    const pass = mode === 'pass', tie = mode === 'tie';
+    fill(pass ? PALETTE.aka : tie ? PALETTE.reach : PALETTE.koku);
+    const ink = tie ? PALETTE.ink : PALETTE.chalk;
+    const num = String(p.score).replace('-', '−');
+    ctx.font = stencil(206);
+    ctx.fillStyle = ink;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(num, 28, h - 30);
+    const nw = ctx.measureText(num).width;
+    ctx.font = dela(52);
+    ctx.fillText('点', 28 + nw + 10, h - 42);
+    if (pass) { text('勝ち', w - 92, 84, dela(62), PALETTE.shiro); text('抜け', w - 92, 168, dela(62), PALETTE.shiro); }
+    else if (tie) text('同点', w - 92, h / 2 + 4, dela(62), ink);
+    else { text(String(p.sf.place), w - 118, h / 2 + 8, stencil(120), ink); text('位', w - 58, h / 2 + 30, dela(48), ink); }
+  }
+
+  /**
    * 下部黒板 / 勝ち抜け赤板テクスチャ
    */
   function drawScoreTag(canvas, player, loseLimit) {
@@ -347,6 +396,7 @@ function drawFit(ctx, text, x, y, maxW, size, minSize) {
     const w = canvas.width;
     const h = canvas.height;
     const isWin = player.st === 'win';
+    if (player.sf) { drawSfTag(ctx, w, h, player); return; }
     if (player.kind && (!isWin || player.kind === 'F')) { drawRoundTag(ctx, w, h, player); return; }
 
     if (isWin) {

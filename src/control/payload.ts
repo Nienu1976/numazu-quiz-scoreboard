@@ -1,9 +1,24 @@
 // 表示画面へ送るデータの組み立て。ここで displayName / 席・得点だけを取り出す（本名・ふりがな・連絡先は触らない）。
-import { currentQuestionNo, rank1R, remainingMs, replayTimer, selectorOf } from '../engine';
+import { apply, currentQuestionNo, rank1R, remainingMs, replayTimer, selectorOf, type RoundState } from '../engine';
 import type { DisplayCourse, DisplayPayload, DisplayRoundSeat, DisplaySeat } from '../shared/protocol';
 import { COURSES, COURSE_NAME, courseDone, courseState, exr1Advancers, exr1State } from './flow';
 import { selectedKey, TAB_STAGE } from './stages';
 import { calcUnits, namesOf, r1Finalized, r1State, r2Key, r2QuestionNo, r2State, type AppData } from './store';
+
+/** SF の結果発表の中身。順位は engine の順位そのもの（判定確定前なら「いま判定確定したら」の結果） */
+export function sfRevealPlan(s: RoundState): { order: number[]; winners: number[]; tied: number[] } {
+  const r = s.phase === 'main' ? apply(s, { type: 'abort' }) : s;
+  const no = (id: string) => r.seats.find((x) => x.playerId === id)!.seatNo;
+  const winners = r.seats.filter((x) => x.status === 'win').map((x) => x.seatNo);
+  if (r.finalRanking) return { order: r.finalRanking.map(no), winners, tied: [] };
+  // サドンデス待ち・実施中: engine の finish と同じ並び（勝ち抜け順 → 得点 → 1R順位）
+  const order = [...r.seats]
+    .sort((a, b) => Number(b.status === 'win') - Number(a.status === 'win') || (a.winOrder ?? 99) - (b.winOrder ?? 99) || b.score - a.score || a.r1Rank - b.r1Rank)
+    .map((x) => x.seatNo);
+  return { order, winners, tied: (r.sd?.players ?? r.sdPending?.players ?? []).map(no) };
+}
+/** 発表できるのはタイムアップ後（終了後も可） */
+export const sfCanReveal = (s: RoundState) => s.kind === 'SF' && (s.timeUp || s.phase === 'done');
 
 export function buildPayload(d: AppData, now = Date.now()): DisplayPayload {
   const byId = new Map(d.players.map((p) => [p.id, p]));
@@ -62,6 +77,7 @@ export function buildPayload(d: AppData, now = Date.now()): DisplayPayload {
           ...(s.sd && !s.sd.finished ? { sdRemaining: s.sd.maxQuestions - s.sd.questionCount } : {}),
           ...(d.ui.resultClosed === c.ref.key ? { resultClosed: true } : {}),
           ...(s.kind === '3R-C' ? { envelopes: s.envelopes.map((e) => ({ id: e.id, questionNo: e.questionNo, initial: e.initial, used: e.used, current: e.id === s.currentEnvelope })) } : {}),
+          ...(sfCanReveal(s) && d.ui.sfRevealed?.includes(c.ref.key) ? { sfReveal: sfRevealPlan(s) } : {}),
           ...(s.kind === 'SF' ? { timer: { started: t.started, running: t.running && !s.timeUp, timeUp: s.timeUp, inputClosed: s.inputClosed, remainingMs: s.timeUp ? 0 : remainingMs(t, now), sentAt: now } } : {}),
         },
       };

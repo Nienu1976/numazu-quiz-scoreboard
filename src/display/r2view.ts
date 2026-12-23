@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { gsap as G } from 'gsap';
 import { createChampion } from './champion';
 import { nameHtml, nameLines } from './name';
+import type { SfShow } from './sfShow';
 import { clockTower, fishBoxShelf, harborEnvMap, pierWithPosts, rotatingLighthouse, setHarborQuality, tideGauge } from './three3d/models_extra';
 import type { DisplayCourse, DisplayCue, DisplayPayload, DisplayRound, PlateKey } from '../shared/protocol';
 
@@ -15,18 +16,22 @@ type R2 = NonNullable<DisplayPayload['r2']>;
 const HT = (window as any).HarborTextures;
 const HM = (window as any).HarborModels;
 const LOSE = 2;
+/** 準決勝の札: タイムレース中は残り時間の板の下に1段、板を畳んだ後は大きく2段（席順は左上から） */
+const SF_RACE = { y: -1.3, s: 0.85 }, SF_AFTER = { top: 1.12, bottom: -1.75, s: 1.18, gap: 2.35 };
+/** 勝ち抜けを強調するときに持ち上げる高さ */
+const SF_LIFT = 0.1;
 /** 2段組の下段の高さ。リーチの外枠（脈打ちを含む）が画面下端で切れない位置 */
 const LOWER_ROW_Y = -1.99;
 const PLATE_C: Record<PlateKey, string> = { red: 'r', blue: 'b', yellow: 'y', green: 'g' };
 const pad = (i: number) => String(i + 1).padStart(2, '0');
 
-interface P { selector?: boolean; topRed?: boolean; champRank?: number; kind?: string; score: number; cc: number; w: number; rest: number; sd: boolean; sdDim: boolean; n: string; n2?: string; k: string; c: string; o: number; x: number; st: 'play' | 'win' | 'out'; rank: number; holder: boolean }
+interface P { selector?: boolean; topRed?: boolean; champRank?: number; kind?: string; score: number; cc: number; w: number; rest: number; sd: boolean; sdDim: boolean; n: string; n2?: string; k: string; c: string; o: number; x: number; st: 'play' | 'win' | 'out'; rank: number; holder: boolean; /** SF の黒板（伏せ札・開けた得点） */ sf?: { mode: 'hidden' | 'open' | 'pass' | 'tie'; place: number }; /** SF の直前の判定 */ flash?: 'ok' | 'ng'; /** SF の勝ち抜け強調 */ lift?: boolean }
 
 export interface R2View {
   /** cues が無ければ状態だけで即時反映（演出なし）。ある場合のみ、その演出を再生する */
   apply(r2: R2, cues?: DisplayCue[]): void;
   /** 3R-A / 3R-B / ExR2 / F とサドンデス（札が並ぶ画面）を3Dで表示 */
-  applyRound(r: DisplayRound, cues?: DisplayCue[]): void;
+  applyRound(r: DisplayRound, cues?: DisplayCue[], sf?: SfShow): void;
   /** コース選択: 桟橋と係船杭（選ばれた人数ぶん点灯）。名前などの読み物は2D HUD */
   applyCourse(c: DisplayCourse, cues?: DisplayCue[]): void;
   resize(): void;
@@ -121,7 +126,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     const p = S[i]!, rig = rigs[i];
     const reach = reachOf(i);
     if (front) {
-      const key = `${p.n}|${p.n2 ?? ''}|${p.k}|${p.c}|${p.holder}|${p.st === 'win'}|${reach}|${p.sd}|${p.selector ?? ''}|${p.topRed ?? ''}`;
+      const key = `${p.n}|${p.n2 ?? ''}|${p.k}|${p.c}|${p.holder}|${p.st === 'win'}|${reach}|${p.sd}|${p.selector ?? ''}|${p.topRed ?? ''}|${p.flash ?? ''}`;
       if (rig.lastFrontKey !== key) {
         HT.drawCardFront(rig.frontCanvas, p, i, p.holder, p.st === 'win', reach);
         rig.frontTex.needsUpdate = true;
@@ -129,7 +134,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
       }
     }
     if (tag) {
-      const key = `${p.kind ?? ''}|${reach}|${p.champRank ?? 0}|${p.o}|${p.x}|${p.st}|${p.rank}|${p.score}|${p.cc}|${p.w}|${p.rest}`;
+      const key = `${p.kind ?? ''}|${reach}|${p.champRank ?? 0}|${p.o}|${p.x}|${p.st}|${p.rank}|${p.score}|${p.cc}|${p.w}|${p.rest}|${p.sf?.mode ?? ''}|${p.sf?.place ?? ''}|${p.flash ?? ''}`;
       if (rig.lastTagKey !== key) {
         HT.drawScoreTag(rig.tagCanvas, { ...p, reach, c: p.cc, kind: p.kind === '2R' ? undefined : p.kind }, LOSE);
         rig.tagTex.needsUpdate = true;
@@ -145,7 +150,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     // サドンデス中は対象外の札を暗くする
     for (const m of [rig.cardMesh.material[4], rig.cardMesh.material[5]]) m.color.setScalar(p.sdDim ? 0.35 : 1);
     rig.haloGroup.visible = p.holder;
-    rig.reachHaloGroup.visible = reach;
+    rig.reachHaloGroup.visible = reach || !!p.lift;
     rig.reachHaloGroup.scale.set(1, 1, 1);
     rig.mastGroup.visible = p.st === 'play' && !p.kind; // 回転灯は2Rの連答権のみ
     if (p.holder) {
@@ -165,7 +170,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
   function immediate(i: number) {
     const p = S[i]!, rig = rigs[i];
     G.killTweensOf([rig.motionGroup.position, rig.motionGroup.scale, rig.flipGroup.rotation, rig.tagPivot.rotation, rig.seaMesh.scale, rig.popMesh.position, rig.popMesh.scale]);
-    rig.motionGroup.position.set(0, p.st === 'out' ? -0.18 : 0, restZ(i));
+    rig.motionGroup.position.set(0, p.st === 'out' ? -0.18 : p.lift ? SF_LIFT : 0, restZ(i));
     rig.motionGroup.scale.set(1, 1, 1);
     rig.flipGroup.rotation.set(0, p.st === 'out' ? Math.PI : 0, 0);
     rig.tagPivot.rotation.set(0, 0, 0);
@@ -176,7 +181,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     syncMast(i);
   }
 
-  function clearTimers() { timers.forEach(clearTimeout); timers = []; }
+  function clearTimers() { timers.forEach(clearTimeout); timers = []; G.globalTimeline.timeScale(1); }
   function renderAll() {
     clearTimers();
     G.killTweensOf(flash);
@@ -293,8 +298,8 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     }));
   }
 
-  interface Model { envelopes?: { initial: string; used: boolean; current: boolean }[]; timeUp?: boolean; champ?: { order: number[]; step: number }; kind: string; label: string; phase: R2['phase']; sdRemaining?: number; seatsToWin: number; winCount: number; seats: P[]; questionNo: number }
-  const REST_SCALE = (n: number, kind: string) => (kind === 'F' && n <= 4 ? 1.4 : kind === 'SF' ? 0.85 : kind === '3R-C' ? 0.6 : 1);
+  interface Model { envelopes?: { initial: string; used: boolean; current: boolean }[]; timeUp?: boolean; revealed?: boolean; sfAfter?: boolean; champ?: { order: number[]; step: number }; kind: string; label: string; phase: R2['phase']; sdRemaining?: number; seatsToWin: number; winCount: number; seats: P[]; questionNo: number }
+  const REST_SCALE = (n: number, kind: string) => (kind === 'F' && n <= 4 ? 1.4 : kind === 'SF' ? SF_RACE.s : kind === '3R-C' ? 0.6 : 1);
   const champ = createChampion({
     scene, stage, camera, rigs: () => rigs, lite: () => lite,
     setRank: (seat, rank) => { if (S[seat]) { S[seat]!.champRank = rank; syncTex(seat, false, true); } },
@@ -338,6 +343,21 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     if (kind !== 'SF' && tower) { scene.remove(tower); tower = null; }
     tower?.userData.setLamp?.(timeUp);
   };
+  function layoutSf(after: boolean, animate: boolean) {
+    const n = rigs.length, per = Math.ceil(n / 2);
+    rigs.forEach((rig, i) => {
+      const row = i < per ? 0 : 1, inRow = row ? n - per : per;
+      const sc = after ? SF_AFTER.s : SF_RACE.s;
+      const x = after ? (i - row * per - (inRow - 1) / 2) * SF_AFTER.gap : (i - (n - 1) / 2) * 1.98 * sc;
+      const y = !after ? SF_RACE.y : row ? SF_AFTER.bottom : SF_AFTER.top;
+      G.killTweensOf([rig.root.position, rig.root.scale]);
+      if (animate && !fast()) {
+        G.to(rig.root.position, { x, y, duration: 0.8, ease: 'power2.inOut' });
+        G.to(rig.root.scale, { x: sc, y: sc, z: sc, duration: 0.8, ease: 'power2.inOut' });
+      } else { rig.root.position.set(x, y, 0); rig.root.scale.setScalar(sc); }
+    });
+    if (tower) tower.visible = !after; // 大きく並べた札の後ろに時計塔がのぞかないように
+  }
   // F の休み: 札が後ろへ引かれる（名前は読める大きさを保つ）。SF は1行・やや小さめに
   const restZ = (i: number) => (S[i]?.kind === 'F' && S[i]!.rest > 0 ? -1.3 : 0);
   const syncRest = (i: number, animate: boolean) => {
@@ -347,7 +367,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     else if (rig.motionGroup.position.z !== z) G.to(rig.motionGroup.position, { z, duration: 0.7, ease: 'power2.inOut' });
   };
   function applyCore(m: Model, cues?: DisplayCue[]) {
-    hud.label.textContent = '宏大杯　' + (m.phase === 'sd' ? `${m.label}　サドンデス${m.sdRemaining !== undefined ? `　残り${m.sdRemaining}問` : ''}` : m.phase === 'needSD' ? `${m.label}　同点・サドンデス待ち` : m.label);
+    hud.label.textContent = '宏大杯　' + (m.kind === 'SF' && m.timeUp && m.phase !== 'sd' && m.phase !== 'needSD' ? `${m.label}　タイムアップ` : m.phase === 'sd' ? `${m.label}　サドンデス${m.sdRemaining !== undefined ? `　残り${m.sdRemaining}問` : ''}` : m.phase === 'needSD' ? `${m.label}　同点・サドンデス待ち` : m.label);
     hud.label.dataset.group = m.label;
     hud.left.textContent = String(Math.max(0, m.seatsToWin - m.winCount));
     hud.config?.(m.phase === 'sd' || m.phase === 'needSD' ? 'SD' : m.kind, m.questionNo);
@@ -357,9 +377,16 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     const sameLayout = rigs.length === m.seats.length && S.length === m.seats.length && curKind === m.kind;
     S = m.seats;
     curKind = m.kind;
-    doneNow = m.phase === 'done' && !m.champ; // 優勝演出中は「終了」帯を出さない
+    // 優勝演出中と準決勝（札を主役にする）は「終了」帯を出し続けない
+    doneNow = m.phase === 'done' && !m.champ && m.kind !== 'SF';
     if (!sameLayout || (champ.active() && !m.champ)) buildRigs(m.seats.length, scale);
     syncExtras(m.kind, !!m.timeUp, m.envelopes);
+    if (m.kind === 'SF') {
+      // 並べ直す瞬間だけ、前の並びから動かす
+      const move = !!cues?.some((c) => c.kind === 'sfAfter');
+      if (move) layoutSf(false, false);
+      layoutSf(!!m.sfAfter, move);
+    }
     if (champ.active() && !m.champ) champ.clear();
     if (m.champ) {
       // 優勝演出（F）。決着の cue のときだけ ①〜⑤、champNext のときだけ ⑥⑦ を再生。それ以外は静止レイアウトで即時反映
@@ -399,12 +426,17 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
       switch (c.kind) {
         case 'correct':
         case 'rentou2': {
+          if (curKind === 'SF') { syncTex(i, false, true); hop(i); break; } // 数字は出さず、札の色で誰が正解かを見せる
           const pop = () => (curKind === '3R-B' ? popBanner(i, `正${S[i]!.cc} × 誤${S[i]!.w} ＝ ${S[i]!.cc * S[i]!.w}`, 'ren') : popBanner(i, c.kind === 'rentou2' ? '連答 +2' : '+1', c.kind === 'rentou2' ? 'ren' : false));
           if (S[i]!.st === 'win') { hop(i); pop(); }
           else { flipTag(i); hop(i); if (!has('reach', i)) pop(); }
           break;
         }
         case 'reach': reachShow(i); break;
+        case 'sfOpen': flipTag(i); hop(i); break;
+        case 'sfFinal':
+          S.forEach((p, k) => { if (p.lift && !fast()) G.fromTo(rigs[k].motionGroup.position, { y: 0 }, { y: SF_LIFT, duration: 0.8, ease: 'elastic.out(1.2, 0.4)' }); else if (p.lift) rigs[k].motionGroup.position.y = SF_LIFT; });
+          break;
         case 'wrong':
           dropGauge(i);
           syncTex(i, false, true);
@@ -424,6 +456,12 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
           break;
         }
         case 'groupEnd':
+          if (curKind === 'SF') {
+            // 発表前だけ「終了」の帯を短く出す。発表済みなら札の強調を隠さない
+            if (m.revealed) hud.onEndBand?.();
+            else { timers.push(window.setTimeout(endShow, 300)); timers.push(window.setTimeout(() => { flash.style.visibility = 'hidden'; }, 2800)); }
+            break;
+          }
           // 勝ち抜けの演出が無いとき（打ち切り・サドンデス決着）だけ、ここで帯を出す
           if (!wins.length) timers.push(window.setTimeout(endShow, fast() ? 300 : 1200));
           break;
@@ -437,21 +475,30 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
   function apply(r2: R2, cues?: DisplayCue[]) {
     applyCore({ kind: '2R', label: r2.label, phase: r2.phase, sdRemaining: r2.sdRemaining, seatsToWin: r2.seatsToWin, winCount: r2.winCount, seats: toState(r2), questionNo: r2.questionNo ?? 0 }, cues);
   }
-  function applyRound(r: DisplayRound, cues?: DisplayCue[]) {
+  function applyRound(r: DisplayRound, cues?: DisplayCue[], sf?: SfShow) {
     const sdOn = r.phase === 'sd' || r.phase === 'needSD';
-    const seats: P[] = r.seats.map((s) => ({
-      kind: r.kind, sd: sdOn && r.sdPlayers.includes(s.seatNo), sdDim: sdOn && !r.sdPlayers.includes(s.seatNo),
-      n: s.displayName, n2: s.displayName2, k: '', c: s.plate ? PLATE_C[s.plate] : 'g',
-      o: s.o, x: s.x, st: s.status, rank: s.winOrder ?? 0, holder: false, score: s.score, cc: s.c, w: s.w, rest: s.rest, selector: s.isSelector,
-    }));
-    if (r.kind === 'SF' && r.timer?.timeUp) {
-      const sorted = [...r.seats].sort((a, b) => b.score - a.score);
-      if (!(sorted.length > 2 && sorted[1]!.score === sorted[2]!.score)) sorted.slice(0, 2).forEach((t) => { const k = r.seats.indexOf(t); if (seats[k]) seats[k]!.topRed = true; });
-    }
+    const seats: P[] = r.seats.map((s, i) => {
+      const p: P = {
+        kind: r.kind, sd: sdOn && r.sdPlayers.includes(s.seatNo), sdDim: sdOn && !r.sdPlayers.includes(s.seatNo),
+        n: s.displayName, n2: s.displayName2, k: '', c: s.plate ? PLATE_C[s.plate] : 'g',
+        o: s.o, x: s.x, st: s.status, rank: s.winOrder ?? 0, holder: false, score: s.score, cc: s.c, w: s.w, rest: s.rest, selector: s.isSelector,
+      };
+      if (r.kind !== 'SF') return p;
+      // 準決勝: 得点と勝ち抜けは結果発表まで伏せる（受信した status は使わない）
+      const open = !!sf?.open.includes(s.seatNo), pass = !!sf?.final && sf.winners.includes(s.seatNo), tie = !!sf?.final && sf.tied.includes(s.seatNo);
+      p.sf = { mode: pass ? 'pass' : tie ? 'tie' : open ? 'open' : 'hidden', place: sf?.place[s.seatNo] ?? 0 };
+      p.st = pass ? 'win' : 'play';
+      p.rank = pass ? sf!.place[s.seatNo]! : 0;
+      p.topRed = pass;
+      p.lift = pass;
+      p.flash = sf?.flash[i];
+      if (sf?.final && !sdOn) p.sdDim = !pass && !tie; // 勝ち抜け（と同点）以外を暗くする
+      return p;
+    });
     const winner = r.seats.findIndex((s) => s.status === 'win');
     const order = (r.finalRanking ?? []).map((no) => r.seats.findIndex((s) => s.seatNo === no)).filter((i) => i >= 0);
     const isChamp = r.kind === 'F' && r.phase === 'done' && winner >= 0 && order.length === r.seats.length && order[0] === winner;
-    applyCore({ envelopes: r.envelopes, timeUp: !!r.timer?.timeUp, kind: r.kind, label: r.label, phase: r.phase, sdRemaining: r.sdRemaining, seatsToWin: r.seatsToWin, winCount: r.winCount, seats, questionNo: r.questionNo, ...(isChamp ? { champ: { order, step: r.champStep ?? 0 } } : {}) }, cues);
+    applyCore({ envelopes: r.envelopes, timeUp: !!r.timer?.timeUp, revealed: !!r.sfReveal, sfAfter: !!sf?.after, kind: r.kind, label: r.label, phase: r.phase, sdRemaining: r.sdRemaining, seatsToWin: r.seatsToWin, winCount: r.winCount, seats, questionNo: r.questionNo, ...(isChamp ? { champ: { order, step: r.champStep ?? 0 } } : {}) }, cues);
   }
 
   let roulette: ReturnType<typeof rotatingLighthouse> | null = null;
@@ -534,7 +581,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     }
   }
   return {
-    applyRound(r: DisplayRound, cues?: DisplayCue[]) { applyRound(r, cues); afterApply(); },
+    applyRound(r: DisplayRound, cues?: DisplayCue[], sf?: SfShow) { applyRound(r, cues, sf); afterApply(); },
     applyCourse(c, cues) { applyCourse(c, cues); },
     apply(r2: R2, cues?: DisplayCue[]) { apply(r2, cues); afterApply(); },
     resize,

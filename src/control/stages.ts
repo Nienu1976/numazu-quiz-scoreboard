@@ -9,6 +9,7 @@ import {
   COURSES, COURSE_NAME, courseDispatch, courseDone, courseRoll, courseState, courseUndo, create3R, createExr2, createF, createSF,
   exr1Advancers, exr1Init, exr1State, stageReady, uncreate,
 } from './flow';
+import { sfCanReveal } from './payload';
 import { fullName,
   blockerOf, calcUnits, canUnfinalizeUnit, moveUnit, r1State, swapUnitSeats, uDispatch, uTimer, uUndo, uUnfinalize,
   type AppData, type Stage, type Tab,
@@ -91,8 +92,9 @@ function resultRow(d: AppData, key: string): string {
   const same = units.filter((u) => u.ref.stage === me.ref.stage);
   const next = same[same.findIndex((u) => u.ref.key === key) + 1];
   const closed = d.ui.resultClosed === key;
-  return `<div class="row" data-result-row><span>表示画面: <b>${closed ? '盤面' : 'セット結果'}</b></span>
-    <button class="btn navy" data-act="result-toggle" data-u="${esc(key)}">${closed ? '結果画面を出す' : '結果画面を閉じて盤面に戻す'}</button>
+  const hidden = me.state.kind === 'SF' && !d.ui.sfRevealed?.includes(key); // 発表前は表示画面に結果を出さない
+  return `<div class="row" data-result-row><span>表示画面: <b>${hidden ? '盤面（得点は伏せ札。「結果発表」で開きます）' : closed ? '盤面' : 'セット結果'}</b></span>
+    ${hidden ? '' : `<button class="btn navy" data-act="result-toggle" data-u="${esc(key)}">${closed ? '結果画面を出す' : '結果画面を閉じて盤面に戻す'}</button>`}
     ${next ? `<button class="btn" data-act="result-next" data-u="${esc(next.ref.key)}" data-stage="${next.ref.stage}">次へ（${esc(next.ref.label)}）</button>` : ''}</div>`;
 }
 
@@ -155,12 +157,24 @@ export function pressPanel(d: AppData, key: string, rehearsal = false): string {
       <button class="btn undo" data-act="undo" data-u="${k}" ${evs.length && !fin ? '' : 'disabled'}>1手戻す<small>${fin ? '確定済み（取り消すと戻せます）' : evs.length ? `直前：${esc(fixLast(s.lastAction)) || '—'}` : '戻す操作がありません'}</small></button>
       <button class="btn thru" data-act="through" data-u="${k}" ${!blocker && ((s.phase === 'main' && !s.inputClosed) || s.phase === 'sd') ? '' : 'disabled'}>スルー</button>
       ${doneBtn}
+      ${s.kind === 'SF' ? revealButtons(d, key, s) : ''}
       ${s.phase === 'done' && !fin ? `<button class="btn pri" data-act="finalize" data-u="${k}">この${s.kind === 'F' ? '決勝' : '組'}を確定</button>` : ''}
       ${fin ? `<button class="btn danger" data-act="unfinalize" data-u="${k}" ${canUnfinalizeUnit(d, key) ? '' : 'disabled title="次のラウンドが作られているため取り消せません"'}>確定を取り消す</button>` : ''}
     </div>
   </div>
   ${s.phase === 'main' && !fin && !blocker ? customSd(d, key, s) : ''}
   ${rehearsal ? `<div class="rehearsal-tools"><b>リハーサル</b> <button class="btn" data-act="rh-step" data-u="${k}" ${s.phase === 'done' ? 'disabled' : ''}>ランダムに1手</button> <button class="btn" data-act="rh-run" data-u="${k}" ${s.phase === 'done' ? 'disabled' : ''}>終了まで自動進行</button></div>` : ''}`;
+}
+
+/** SF: 表示画面の得点は「結果発表」を押すまで伏せる */
+function revealButtons(d: AppData, key: string, s: RoundState): string {
+  const k = esc(key);
+  if (d.ui.sfRevealed?.includes(key)) {
+    return `<button class="btn" data-act="sf-reveal" data-u="${k}" disabled>発表済み</button>
+      <button class="btn danger" data-act="sf-hide" data-u="${k}">得点を伏せ直す</button>`;
+  }
+  const ok = sfCanReveal(s);
+  return `<button class="btn pri" data-act="sf-reveal" data-u="${k}" ${ok ? '' : 'disabled'}>結果発表${ok ? '' : '<small>タイムアップ後に押せます</small>'}</button>`;
 }
 
 /** 任意の対象者でサドンデスを始める（本戦中から。在席2人以上、残り枠以内） */
@@ -326,6 +340,15 @@ export function stageAct(d: AppData, act: string, el: HTMLElement): StageResult 
     case 'ord-unit': return { data: moveUnit(d, u!, Number(el.dataset.d) as -1 | 1) };
     case 'unit-sel': return { data: { ...d, ui: { ...d.ui, unit: { ...(d.ui.unit ?? {}), [el.dataset.stage!]: u! } } } };
     case 'result-toggle': return { data: { ...d, ui: { ...d.ui, resultClosed: d.ui.resultClosed === u ? undefined : u } } };
+    case 'sf-reveal': {
+      const c = calcUnits(d).find((x) => x.ref.key === u);
+      if (!c || !sfCanReveal(c.state)) return undefined;
+      if (c.state.phase === 'main' && !c.state.inputClosed && !confirm('読まれている問題の判定はすみましたか？ 表示画面で得点の発表を始めます。')) return undefined;
+      const sfRevealed = [...(d.ui.sfRevealed ?? []).filter((k) => k !== u), u!];
+      const group = calcUnits(d).filter((x) => x.ref.stage === c.ref.stage).indexOf(c);
+      return { data: { ...d, ui: { ...d.ui, sfRevealed, resultClosed: undefined } }, cues: [{ id: newCueId(), group, kind: 'sfReveal' }] };
+    }
+    case 'sf-hide': return { data: { ...d, ui: { ...d.ui, sfRevealed: (d.ui.sfRevealed ?? []).filter((k) => k !== u) } } };
     case 'result-next': {
       const m = /^2R:(\d+)$/.exec(u!);
       return { data: { ...d, ui: m ? { ...d.ui, group: Number(m[1]) } : { ...d.ui, unit: { ...(d.ui.unit ?? {}), [el.dataset.stage!]: u! } } } };

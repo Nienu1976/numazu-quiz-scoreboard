@@ -56,6 +56,8 @@ export function buildRoundCues(before: DisplayRound | undefined, after: DisplayR
   after.seats.forEach((b, i) => {
     const a = before.seats[i]!;
     if (pts(b) < pts(a) && b.x <= a.x && after.kind !== 'SF' && after.kind !== '3R-A') return; // 巻き戻り（防御）
+    // SF の勝ち抜けは「判定確定」で決まる。演出は結果発表に任せる（ここで出すと伏せた順位が漏れる）
+    if (after.kind === 'SF' && b.status === 'win' && a.status !== 'win') return;
     if (b.status === 'win' && a.status !== 'win') { add('correct', i); add('win', i); return; }
     if (b.x > a.x || b.w < a.w || (after.kind === 'SF' && b.score < a.score)) add('wrong', i);
     else if (pts(b) > pts(a)) add('correct', i);

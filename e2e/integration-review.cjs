@@ -452,6 +452,10 @@ const AFF = ['沼津東高OB', '静岡大学', '三島北高', '富士宮クイ�
   await shot('SF_1組_判定', 1500);
   check(await has('[data-act=finalize]'), 'SF-6', 'SF 第1組 判定確定 → 確定可能');
   p = await lastPayload();
+  // 準決勝は「結果発表」を押すまで得点も結果画面も出ない。下位から順の発表と強調が終わると結果画面になる（約30秒）
+  check((await d.locator('.resv.on').count()) === 0, 'SF-7', '結果発表の前はセット結果画面を出さない');
+  await click('[data-act=sf-reveal]');
+  for (let i = 0; i < 450 && !(await d.locator('.resv.on .rv-row').count()); i++) await sleep(100);
   await checkResult('RES-SF', 2, p.round.seats.length);
   await finalizeUnit();
   await click('[data-act=unit-sel]', 1);

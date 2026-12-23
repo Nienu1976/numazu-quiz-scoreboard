@@ -114,12 +114,26 @@
 .rnd .border{display:flex;align-items:center;gap:1cqw;font:400 1.4cqw "Dela Gothic One",sans-serif;color:var(--aka)}
 .rnd .border::before,.rnd .border::after{content:"";flex:1;border-top:.35cqw solid var(--aka)}
 .rnd .tier.low{opacity:.55;padding:.35cqw .8cqw}
-.rnd .sf{display:grid;grid-template-rows:12cqw minmax(0,1fr);gap:2.4cqw;height:100%}
-.rnd .timer{display:flex;align-items:center;gap:2cqw;justify-content:center;background:var(--koku);border:.25cqw solid #000}
-.rnd .timer b{font:900 10cqw "Big Shoulders Stencil Display",sans-serif;color:var(--chalk);letter-spacing:.02em}
-.rnd .timer span{font:400 1.8cqw "Dela Gothic One",sans-serif;color:var(--kinari2)}
-.rnd .bar{width:28cqw;height:1.6cqw;border:.2cqw solid var(--chalk);position:relative}
-.rnd .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--chalk)}
+.rnd .sf{height:100%;padding-top:15.5cqw}
+.rnd .sf.after{padding-top:0}
+.rnd .sf .cards{--fs:1.1cqw!important;gap:1.6cqw 1.4cqw}
+.rnd .sf.after .cards{--fs:1.4cqw!important;padding-top:.6cqw}
+.rnd .sf .nm{height:3.2em}
+.rnd .sf.after .nm{height:2.6em;font-size:2.3em}
+.rnd .sf .tag{min-height:6em}
+.rnd .sf.after .band{height:2.8em}
+.rnd .sf.after .tag{min-height:4.8em}
+.rnd .sf.after .num,.rnd .sf.after .num.q{font-size:4.8em}
+.rnd .sf .num.q{font-size:7em;margin-inline:auto;color:var(--kinari)}
+.rnd .sf .hid .tag{background:#16325a;border:.2em solid var(--kinari)}
+.rnd .sf .judge{margin-inline:auto;white-space:nowrap;font:400 2.4em "Dela Gothic One",sans-serif}
+.rnd .sf .j-ok .face{background:var(--aka);color:var(--shiro)}
+.rnd .sf .j-ng .face{background:var(--p-b);color:var(--shiro)}
+.rnd .sf .j-ok .tag{background:var(--shiro);color:var(--aka)}
+.rnd .sf .j-ng .tag{background:var(--shiro);color:var(--p-b)}
+.rnd .sf .tie .tag{background:var(--p-y);color:var(--ink)}
+.rnd .sf .tie .tag .sub,.rnd .sf .tie .tag .sub b,.rnd .sf .tie .num small{color:var(--ink)}
+.rnd .sf .win{translate:0 -.5cqw}
 .rnd .pips{display:flex;gap:.35em}
 .rnd .pips i{width:1.5em;height:3.2em;border:.2em solid #6f7c72;display:block}
 .rnd .pips i.on{background:var(--chalk);border-color:var(--chalk)}
@@ -137,8 +151,6 @@
 .rnd .adv>.pname{width:17cqw;height:6.2cqw;background:var(--kinari);color:var(--ink);font:400 2.2cqw "Dela Gothic One",sans-serif;padding:0 .8cqw;border-left:.8cqw solid var(--aka)}
 .rnd .spin{position:absolute;inset:0;z-index:12;background:rgba(14,34,64,.55);pointer-events:none}
 .rnd .spin i{width:12cqw;height:12cqw;border:1.4cqw solid var(--shiro);border-top-color:var(--ki);border-radius:50%;animation:rspin .6s linear infinite}
-.rnd .timer b.up{color:var(--aka)}
-.rnd .timer.paused span:first-child::after{content:"（一時停止中）"}
 @keyframes rspin{to{transform:rotate(360deg)}}
 @keyframes rpop{0%{transform:scale(1)}35%{transform:scale(1.12) translateY(-.6cqw)}100%{transform:scale(1)}}
 @keyframes rshake{0%,100%{transform:translateX(0)}20%{transform:translateX(-.8cqw)}40%{transform:translateX(.8cqw)}60%{transform:translateX(-.5cqw)}80%{transform:translateX(.5cqw)}}
@@ -152,7 +164,6 @@
 .rnd .no{width:auto;white-space:nowrap;padding:0 1cqw;font-size:3.6cqw}
 .rnd .card.sdim{opacity:.3}
 .rnd .chip.sdchip{background:var(--aka);color:var(--shiro)}
-.rnd .timer .tu{background:var(--aka);color:var(--shiro);font:400 3cqw "Dela Gothic One",sans-serif;padding:.8cqw 1.6cqw;border:.25cqw solid var(--shiro)}
 .rnd.c3d{background:transparent}
 .rnd.c3d .body{bottom:16cqw}
 .rnd.spinning .body{opacity:.08}
