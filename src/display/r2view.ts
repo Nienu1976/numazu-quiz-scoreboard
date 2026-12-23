@@ -15,6 +15,8 @@ type R2 = NonNullable<DisplayPayload['r2']>;
 const HT = (window as any).HarborTextures;
 const HM = (window as any).HarborModels;
 const LOSE = 2;
+/** 2段組の下段の高さ。リーチの外枠（脈打ちを含む）が画面下端で切れない位置 */
+const LOWER_ROW_Y = -1.99;
 const PLATE_C: Record<PlateKey, string> = { red: 'r', blue: 'b', yellow: 'y', green: 'g' };
 const pad = (i: number) => String(i + 1).padStart(2, '0');
 
@@ -92,7 +94,7 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
       const row = Math.floor(i / per);
       const inRow = Math.min(per, n - row * per);
       const col = i % per;
-      rig.root.position.set((col - (inRow - 1) / 2) * 1.98 * scale, rows === 1 ? (curKind === 'SF' ? -1.3 : curKind === '3R-C' ? -2.0 : -0.6) : row === 0 ? 0.85 : -2.05, 0);
+      rig.root.position.set((col - (inRow - 1) / 2) * 1.98 * scale, rows === 1 ? (curKind === 'SF' ? -1.3 : curKind === '3R-C' ? -2.0 : -0.6) : row === 0 ? 0.85 : LOWER_ROW_Y, 0);
       rig.root.scale.setScalar(scale);
       if (curKind === '3R-A') {
         // 潮位標（7段）: 札の右の隙間に小さく置く。×で0へ落ちる
@@ -227,6 +229,8 @@ export function createR2View(stage: HTMLElement, canvas: HTMLCanvasElement, flas
     const rig = rigs[i];
     popBanner(i, 'リーチ!!', 'reach');
     if (fast()) return;
+    // 下段は拡大中だけ持ち上げて、外枠が画面下端で切れないようにする
+    if (rig.root.position.y === LOWER_ROW_Y) G.timeline().to(rig.motionGroup.position, { y: 0.2, duration: 0.16, ease: 'power2.out' }).to(rig.motionGroup.position, { y: 0, duration: 0.45, ease: 'power2.in' });
     G.timeline()
       .to(rig.motionGroup.scale, { x: 1.1, y: 1.1, z: 1.1, duration: 0.16, ease: 'power2.out' })
       .to(rig.motionGroup.position, { z: 0.42, duration: 0.16, ease: 'power2.out' }, '<')
