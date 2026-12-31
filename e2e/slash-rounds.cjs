@@ -41,7 +41,7 @@ const KEY = 'ぬまづ-test-2027';
   const errs = [];
   for (const [n, p] of [['control', c], ['display', d], ['slash', s]]) { p.on('pageerror', (e) => errs.push(`${n}: ${e.message}`)); p.on('dialog', (x) => x.accept()); }
   await c.goto(`${BASE}/control.html`); await d.goto(`${BASE}/display.html?lite=1`); await s.goto(`${BASE}/slash.html`);
-  fs.writeFileSync(path.join(OUT, 'all.csv'), '番号,問題文,解答\n' + Array.from({ length: 900 }, (_, i) => `${i + 101},第${i + 101}問のテスト問題文です,答え${i + 101}`).join('\n'));
+  fs.writeFileSync(path.join(OUT, 'all.csv'), '番号,問題文,解答\n' + Array.from({ length: 1000 }, (_, i) => `${i + 1},第${i + 1}問のテスト問題文です,答え${i + 1}`).join('\n'));
   await s.setInputFiles('#qfile', path.join(OUT, 'all.csv'));
   await s.fill('#url', RELAY); await s.fill('#key', KEY); await s.locator('#key').dispatchEvent('change');
   await c.click('[data-act=rh-players]');
@@ -52,8 +52,12 @@ const KEY = 'ぬまづ-test-2027';
   const until = async (fn, ms = 12000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await sleep(100); } return false; };
   const judge = async (label, act) => {
     const env = c.locator('[data-act=env]:not([disabled])');
-    if (label.startsWith('3R-C') && await env.count()) await env.first().click();
-    const q = await qnoOf();
+    let q = null;
+    if (label.startsWith('3R-C')) { // 3R-C は通し番号ではなく、選んだ封筒の番号に追従する（末尾の封筒を選んで順番と違うことを確かめる）
+      if (await env.count()) await env.last().click();
+      q = Number(await c.locator('.envgrid .env.cur small').innerText());
+    }
+    q ??= await qnoOf();
     await until(() => room.events.some((e) => e.qno === q && e.pos === -1));
     if (act === 'correct') { // ○はスラッシュを付けてから
       await until(async () => (await s.locator('#qno').inputValue()) === String(q));

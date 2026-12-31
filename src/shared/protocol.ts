@@ -123,7 +123,7 @@ export type ChannelMessage = { type: 'state'; payload: DisplayPayload; cues?: Di
  * pos は先頭から数えた文字数（コードポイント）。この直後にスラッシュを置く。
  * pos=-1 はスラッシュ無し（担当者が記録していない問題の、問題文と解答だけ）。
  */
-export interface SlashCue { id: string; qno: number; text: string; pos: number; answer?: string }
+export interface SlashCue { id: string; qno: number; text: string; pos: number; answer?: string; /** 読んだ通し番号（3R-Cのように qno と違う時だけ）。表示画面の「いまの問題か」の判定に使う */ seq?: number }
 
 /** 操作画面 → 中継に送る「いまの問題」。active=false はスラッシュ対象外（ペーパーの1R・ExR第1部・問題が出ていない時など） */
 export interface SlashTarget { qno: number; active: boolean; label: string }

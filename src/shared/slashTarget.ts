@@ -22,11 +22,22 @@ export function slashTargetOf(p: DisplayPayload | undefined): SlashTarget {
       const r = p.round;
       if (!r) return NONE('待機中');
       if (r.phase === 'done' || r.phase === 'needSD') return NONE(`${r.label} 終了`);
+      // 3R-C は通し番号ではなく、選ばれた封筒の問題番号（問題ファイルの番号）に追従する
+      if (r.kind === '3R-C' && r.phase === 'main' && r.envelopes?.length) {
+        const qno = r.envelopes.find((e) => e.current)?.questionNo ?? 0;
+        return { qno, active: qno > 0, label: qno > 0 ? r.label : `${r.label} 封筒の選択待ち` };
+      }
       const qno = r.questionNo;
       return { qno, active: qno > 0, label: `${r.label}${r.phase === 'sd' ? ' SD' : ''}` };
     }
     default: return NONE('待機中');
   }
+}
+
+/** 表示画面の帯が使う「いまの通し番号」（0=スラッシュ対象外）。3R-C で封筒を選んでも進まない */
+export function slashSeqOf(p: DisplayPayload | undefined): number {
+  if (p?.stage === 'round' && p.round && p.round.phase !== 'done' && p.round.phase !== 'needSD') return p.round.questionNo;
+  return slashTargetOf(p).qno;
 }
 
 export const sameTarget = (a: SlashTarget | null, b: SlashTarget | null) => !!a && !!b && a.qno === b.qno && a.active === b.active && a.label === b.label;

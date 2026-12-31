@@ -34,7 +34,7 @@ export class SlashBandState {
   /** 判定済みの問題のスラッシュが届いた。組の終了直後（qno=0）でも出す。いまの問題以降（未判定）は出さない。表示したら true */
   onCue(cue: SlashCue, now: number): boolean {
     if (!(cue.qno >= 1)) return false;
-    if (this.qno !== null && this.qno > 0 && cue.qno >= this.qno) return false;
+    if (this.qno !== null && this.qno > 0 && (cue.seq ?? cue.qno) >= this.qno) return false;
     if (!cue.text || !Number.isInteger(cue.pos) || cue.pos < -1) return false;
     if (cue.pos < 0 && this.cue && this.cue.qno === cue.qno && this.cue.pos >= 0) return false; // スラッシュ入りを問題文だけで上書きしない
     this.cue = cue; this.shownAt = now; this.shownQno = this.qno;

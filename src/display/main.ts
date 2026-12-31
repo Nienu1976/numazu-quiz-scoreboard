@@ -2,7 +2,7 @@
 // 本名・ふりがな・連絡先は型にも存在しないため、ここには届かない。
 import './style.css';
 import { CHANNEL_NAME, type ChannelMessage, type DisplayCue, type DisplayPayload, type DisplayRound, type PlateKey } from '../shared/protocol';
-import { slashTargetOf } from '../shared/slashTarget';
+import { slashSeqOf } from '../shared/slashTarget';
 import { createSlashBand } from './slashBand';
 import { createResultView } from './resultView';
 import { resultModel } from './result';
@@ -113,7 +113,7 @@ const slashGate = new SlashGate();
 const slashBand = createSlashBand(stage);
 
 function onState(p: DisplayPayload, cues?: DisplayCue[]) {
-  try { slashBand.onQuestion(slashTargetOf(p).qno); } catch { /* スラッシュ帯の不具合で本体の表示を止めない */ }
+  try { slashBand.onQuestion(slashSeqOf(p)); } catch { /* スラッシュ帯の不具合で本体の表示を止めない */ }
   const d = gate.handle(p, cues);
   if (d.mode === 'ignore') return; // 再生済みの演出の重複受信
   const sf = p.stage === 'round' && p.round?.kind === 'SF' ? p.round : null;

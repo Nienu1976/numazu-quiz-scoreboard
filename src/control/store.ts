@@ -204,6 +204,8 @@ export function calcUnits(d: AppData): UnitCalc[] {
 export const lastJudgedQno = (d: AppData): number => Math.max(QUESTION_BASE_PAPER, ...calcUnits(d).map((u) => questionBaseAfter(u.state)));
 /** 取り消して欠番にした通し問題番号（全ユニット） */
 export const voidedQnos = (d: AppData): number[] => calcUnits(d).flatMap((u) => u.state.voided);
+/** 通し番号と違う問題を読んだ枠（3R-C の封筒）。通し番号 → 問題番号（0=なし） */
+export const fileQuestionNos = (d: AppData): Record<number, number> => Object.assign({}, ...calcUnits(d).map((u) => u.state.fileNos));
 export const unitCalc = (d: AppData, key: string): UnitCalc | undefined => calcUnits(d).find((u) => u.ref.key === key);
 export const uState = (d: AppData, key: string): RoundState | null => unitCalc(d, key)?.state ?? null;
 export const uQuestionNo = (d: AppData, key: string): number | null => {

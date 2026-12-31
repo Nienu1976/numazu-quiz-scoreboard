@@ -57,7 +57,7 @@ export function createRound(init: RoundInit): RoundState {
     finalRanking: null, finalized: false, lastAction: '',
     holder: config.r2InitialHolder && init.kind === '2R'
       ? seats.filter((x) => x.o > 0).sort((a, b) => a.r1Rank - b.r1Rank)[0]?.playerId ?? null : null,
-    correctHistory: [], voided: [], currentEnvelope: null, questionWrongBy: [], timeUp: false, inputClosed: false,
+    correctHistory: [], voided: [], fileNos: {}, currentEnvelope: null, questionWrongBy: [], timeUp: false, inputClosed: false,
     questionBase: init.questionBase ?? QUESTION_BASE_PAPER,
     envelopes: (init.envelopes ?? []).map((e): Envelope => ({ ...e, used: false })),
   };
@@ -118,6 +118,9 @@ function markWin(s: RoundState, p: Seat) {
 }
 
 function endQuestion(s: RoundState) {
+  if (s.kind === '3R-C' && s.envelopes.length) {
+    s.fileNos[currentQuestionNo(s)] = s.envelopes.find((e) => e.id === s.currentEnvelope)?.questionNo ?? 0;
+  }
   s.questionCount++;
   if (s.kind === 'F') {
     for (const p of s.seats) if (p.rest > 0 && !s.questionWrongBy.includes(p.playerId)) p.rest--;

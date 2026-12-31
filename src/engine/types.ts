@@ -88,6 +88,8 @@ export interface RoundState {
   correctHistory: string[]; // 3R-C 選択者決定用
   /** 取り消して欠番にした通し問題番号 */
   voided: number[];
+  /** 3R-C（封筒あり）: 判定した通し番号 → 読んだ封筒の問題番号（0=封筒を選ばずに判定） */
+  fileNos: Record<number, number>;
   envelopes: Envelope[];
   currentEnvelope: string | null;
   questionWrongBy: string[];
