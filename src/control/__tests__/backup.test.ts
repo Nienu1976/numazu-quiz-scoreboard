@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { backupFileName, eventsCsv, exportBackup, idsToPrune, parseBackup } from '../backup';
-import { addPlayers, emptyData, makeGroups, r1Dispatch, r2Dispatch, r2State, normalizeData, type AppData } from '../store';
+import { addPlayers, emptyData, makeGroups, r1Dispatch, r2Dispatch, r2State, normalizeData, lastJudgedQno, voidedQnos, type AppData } from '../store';
 
 const mk = (): AppData => {
   let d = addPlayers(emptyData(), Array.from({ length: 12 }, (_, i) => ({ displayName: `名${i + 1}`, affiliation: `所属${i}`, realName: `本名${i + 1}`, kana: 'かな', contact: 'x@y' })));
@@ -36,11 +36,20 @@ describe('記録CSV', () => {
   it('1行1操作・表示名で出す（本名は出さない）', () => {
     const csv = eventsCsv(mk());
     const lines = csv.replace('﻿', '').trim().split('\r\n');
-    expect(lines[0]).toBe('通番,ラウンド,組,操作,対象（表示名）,点数');
-    expect(lines[1]).toBe('1,1R,,点数入力,名1,100');
+    expect(lines[0]).toBe('通番,ラウンド,組,操作,対象（表示名）,点数,問題番号');
+    expect(lines[1]).toBe('1,1R,,点数入力,名1,100,');
     expect(lines.some((l) => l.includes('1R,,確定'))).toBe(true);
-    expect(lines[lines.length - 1]).toMatch(/2R,第1組,○,名12,/);
+    expect(lines[lines.length - 1]).toMatch(/2R,第1組,○,名12,,101$/);
     expect(csv).not.toContain('本名');
     expect(lines.length).toBe(1 + 12 + 1 + 1);
+  });
+  it('取り消した問題は欠番として番号付きで残り、次の問題は次の番号', () => {
+    let d = r2Dispatch(mk(), 0, { type: 'void' });
+    d = r2Dispatch(d, 0, { type: 'through' });
+    const lines = eventsCsv(d).trim().split('\r\n');
+    expect(lines[lines.length - 2]).toMatch(/2R,第1組,問題の取り消し（欠番）,,,102$/);
+    expect(lines[lines.length - 1]).toMatch(/2R,第1組,スルー,,,103$/);
+    expect(lastJudgedQno(d)).toBe(103);
+    expect(voidedQnos(d)).toEqual([102]);
   });
 });

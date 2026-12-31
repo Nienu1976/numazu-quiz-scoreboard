@@ -1,6 +1,6 @@
 // 2R以降の各ラウンド画面（HTML文字列）と、その操作ハンドラ。main.ts の共通部分とは独立させてある。
 import {
-  canAnswer, canFinalize, dispatchScore, exr1Result, openCourses, rank1R, remainingMs, replayTimer, selectorOf, undo, unassigned,
+  canAnswer, canFinalize, currentQuestionNo, dispatchScore, exr1Result, openCourses, rank1R, remainingMs, replayTimer, selectorOf, undo, unassigned,
   type RoundState,
 } from '../engine';
 import type { DisplayCue } from '../shared/protocol';
@@ -148,7 +148,7 @@ export function pressPanel(d: AppData, key: string, rehearsal = false): string {
   const selInfo = selector ? `<span>次の選択者 <b>${esc(label(d, selector))}</b></span>` : '';
   return `
   <div class="state" data-unitkey="${k}"><b>${esc(c.ref.label)}</b><span>勝ち抜け <b class="num">${wins}/${s.seatsToWin}</b></span>
-    <span class="qno">Q.<b class="num">${s.questionBase + s.questionCount + (s.sd?.questionCount ?? 0) + 1}</b></span><span>${s.questionCount}問終了</span>${selInfo}
+    <span class="qno">Q.<b class="num">${currentQuestionNo(s)}</b></span><span>${s.questionCount}問終了</span>${selInfo}
     <span class="note">${esc(RULE_TEXT[s.kind])}</span></div>
   ${timer}${banner}${env}
   <div class="press">
@@ -156,6 +156,7 @@ export function pressPanel(d: AppData, key: string, rehearsal = false): string {
     <div class="side">
       <button class="btn undo" data-act="undo" data-u="${k}" ${evs.length && !fin ? '' : 'disabled'}>1手戻す<small>${fin ? '確定済み（取り消すと戻せます）' : evs.length ? `直前：${esc(fixLast(s.lastAction)) || '—'}` : '戻す操作がありません'}</small></button>
       <button class="btn thru" data-act="through" data-u="${k}" ${!blocker && ((s.phase === 'main' && !s.inputClosed) || s.phase === 'sd') ? '' : 'disabled'}>スルー</button>
+      <button class="btn" data-act="void" data-u="${k}" ${!blocker && ((s.phase === 'main' && !s.inputClosed) || s.phase === 'sd') ? '' : 'disabled'} title="読み間違いなどで、この問題を無かったことにします。番号は欠番になります">問題を取り消す（欠番）</button>
       ${doneBtn}
       ${s.kind === 'SF' ? revealButtons(d, key, s) : ''}
       ${s.phase === 'done' && !fin ? `<button class="btn pri" data-act="finalize" data-u="${k}">この${s.kind === 'F' ? '決勝' : '組'}を確定</button>` : ''}
@@ -355,6 +356,7 @@ export function stageAct(d: AppData, act: string, el: HTMLElement): StageResult 
     }
     case 'ans': return ev({ type: el.dataset.ev as 'correct' | 'wrong', playerId: el.dataset.id! });
     case 'through': return ev({ type: 'through' });
+    case 'void': return ev({ type: 'void' });
     case 'abort': return ev({ type: 'abort' });
     case 'sd-start': return ev({ type: 'sdStart' });
     case 'sd-custom': {

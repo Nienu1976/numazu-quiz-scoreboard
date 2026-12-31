@@ -57,7 +57,7 @@ export function createRound(init: RoundInit): RoundState {
     finalRanking: null, finalized: false, lastAction: '',
     holder: config.r2InitialHolder && init.kind === '2R'
       ? seats.filter((x) => x.o > 0).sort((a, b) => a.r1Rank - b.r1Rank)[0]?.playerId ?? null : null,
-    correctHistory: [], currentEnvelope: null, questionWrongBy: [], timeUp: false, inputClosed: false,
+    correctHistory: [], voided: [], currentEnvelope: null, questionWrongBy: [], timeUp: false, inputClosed: false,
     questionBase: init.questionBase ?? QUESTION_BASE_PAPER,
     envelopes: (init.envelopes ?? []).map((e): Envelope => ({ ...e, used: false })),
   };
@@ -75,9 +75,9 @@ export const QUESTION_BASE_PAPER = 100;
 export function currentQuestionNo(s: RoundState): number {
   return s.questionBase + questionsUsed(s) + 1;
 }
-/** このユニットで消費した問題数（SD含む） */
+/** このユニットで消費した問題番号の数（SD・欠番を含む） */
 export const questionsUsed = (s: RoundState): number =>
-  s.questionCount + s.sdQuestionsDone + (s.sd && !s.sd.finished ? s.sd.questionCount : 0);
+  s.questionCount + s.sdQuestionsDone + (s.sd && !s.sd.finished ? s.sd.questionCount : 0) + s.voided.length;
 /** 次のユニットの起点: 直前のユニットの終了時点の通し番号 */
 export const questionBaseAfter = (s: RoundState): number => s.questionBase + questionsUsed(s);
 
@@ -101,13 +101,14 @@ export function canAnswer(s: RoundState, playerId: string): boolean {
   return !!p && p.status === 'play' && p.rest === 0 && s.phase === 'main';
 }
 
-/** 3R-C 次の選択者 §7.4 */
+/** 3R-C 次の選択者 §7.4: 前問正解者。勝抜・失格済みなら在席者の判定基準最上位。正解がまだ無ければ1R最上位 */
 export function selectorOf(s: RoundState): string | null {
-  const play = s.seats.filter((x) => x.status === 'play');
-  for (let i = s.correctHistory.length - 1; i >= 0; i--) {
-    if (play.some((x) => x.playerId === s.correctHistory[i])) return s.correctHistory[i];
+  const last = s.correctHistory[s.correctHistory.length - 1];
+  if (last === undefined) {
+    return s.seats.filter((x) => x.status === 'play').sort((a, b) => a.r1Rank - b.r1Rank)[0]?.playerId ?? null;
   }
-  return [...play].sort((a, b) => a.r1Rank - b.r1Rank)[0]?.playerId ?? null;
+  if (seatOf(s, last)?.status === 'play') return last;
+  return orderedPlay(s)[0]?.playerId ?? null;
 }
 
 function markWin(s: RoundState, p: Seat) {
@@ -191,6 +192,7 @@ function step(s: RoundState, ev: Event): boolean {
     if (!s.sdPending) return false;
     return beginSd(s, s.sdPending.players, s.sdPending.slots, false);
   }
+  if (ev.type === 'void') return stepVoid(s);
   if (s.phase === 'sd') return stepSd(s, ev);
   if (ev.type === 'sdStart') return ev.playerIds ? beginSd(s, ev.playerIds, ev.slots, true) : false;
   if (ev.type === 'abort') { doAbort(s); s.lastAction = s.kind === 'SF' ? '判定確定' : '打ち切り'; return true; }
@@ -262,6 +264,18 @@ function stepSd(s: RoundState, ev: Event): boolean {
       finish(s);
     }
   }
+  return true;
+}
+
+/** 問題の取り消し §1.5: 番号だけ消費する。問題数（上限・Fの休み・SD上限）には数えない */
+function stepVoid(s: RoundState): boolean {
+  if (s.inputClosed) return false;
+  const no = currentQuestionNo(s);
+  s.voided.push(no);
+  s.questionWrongBy = [];
+  s.currentEnvelope = null;
+  if (s.kind === 'SF' && s.timeUp) s.inputClosed = true; // 読まれていた最後の1問が無くなった
+  s.lastAction = `問題の取り消し（Q.${no} 欠番）`;
   return true;
 }
 

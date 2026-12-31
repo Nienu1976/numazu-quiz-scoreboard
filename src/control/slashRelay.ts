@@ -37,6 +37,7 @@ export class SlashRelay {
   private lastId: number | null = null;
   private lastCue: { cue: SlashCue; at: number } | null = null;
   private judgedTo = 0; // 判定済みの最後の通し問題番号
+  private voided = new Set<number>(); // 欠番（取り消した問題）は投影しない
   private held = new Map<number, SlashCue>(); // 判定待ちのスラッシュ（問題番号ごとに最新の1件）
   private released = new Set<string>(); // 投影へ送った ID（1手戻す→再判定や再取得で二重に出さない）
   private releasedQno = new Set<number>(); // 投影した問題番号（問題文だけの分を出し直さない）
@@ -104,8 +105,9 @@ export class SlashRelay {
 
   // ---- 判定 → 投影 ----
   /** 操作画面の状態が変わるたびに呼ぶ。qno まで判定（正解・誤答・スルー）済み。保留中の該当分を投影する */
-  setJudged(qno: number) {
+  setJudged(qno: number, voided: number[] = []) {
     this.judgedTo = qno;
+    this.voided = new Set(voided);
     for (const n of this.releasedQno) if (n > qno + 1) this.releasedQno.delete(n); // データの消去・復元で番号が大きく戻った場合
     const ready = [...this.held.values()].filter((c) => this.isJudged(c.qno)).sort((a, b) => a.qno - b.qno);
     ready.forEach((c) => this.held.delete(c.qno));
@@ -116,7 +118,7 @@ export class SlashRelay {
     const l = this.status.lastSlash;
     if (l && l.qno === cue.qno) this.setStatus({ lastSlash: { ...l, held: false } });
   }
-  private isJudged(qno: number) { return qno > QUESTION_BASE_PAPER && qno <= this.judgedTo; }
+  private isJudged(qno: number) { return qno > QUESTION_BASE_PAPER && qno <= this.judgedTo && !this.voided.has(qno); }
   private release(cue: SlashCue) {
     this.released.add(cue.id);
     this.releasedQno.add(cue.qno);

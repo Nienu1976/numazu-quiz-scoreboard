@@ -2,7 +2,7 @@ import './style.css';
 import '../display/fonts/biz-udpgothic-700.css';
 import '../display/fonts/big-shoulders-900.css';
 import '../display/fonts/dela-gothic-one.css';
-import { TIE_FIELDS, canAnswer, canFinalize, rank1R, remainingMs, replayTimer } from '../engine';
+import { currentQuestionNo, TIE_FIELDS, canAnswer, canFinalize, rank1R, remainingMs, replayTimer } from '../engine';
 import { CHANNEL_NAME, type ChannelMessage, type DisplayCue } from '../shared/protocol';
 import { slashTargetOf } from '../shared/slashTarget';
 import { SlashRelay } from './slashRelay';
@@ -23,7 +23,7 @@ import {
 import { fullName,
   addPlayers, defaultGroupCount, moveInOrder, playOrder, r2QuestionNo, emptyData, loadData, makeGroups, r1Dispatch, r1Finalized, r1State, r1Undo,
   r1Unfinalize, r2Dispatch, r2State, r2Undo, r2Unfinalize, removePlayer, resetGroups, saveData, swapSeats,
-  updatePlayer, calcUnits, lastJudgedQno, r2Key, uDispatch, uState, type AppData, type Tab,
+  updatePlayer, calcUnits, lastJudgedQno, voidedQnos, r2Key, uDispatch, uState, type AppData, type Tab,
 } from './store';
 
 let data: AppData = loadData();
@@ -44,7 +44,7 @@ function broadcast(cues?: DisplayCue[]) {
   ch.postMessage({ type: 'state', payload, ...(!ip && cues?.length ? { cues } : {}) } satisfies ChannelMessage);
   try { slashRelay.setTarget(slashTargetOf(payload)); } catch { /* 中継の不具合は得点操作に影響させない */ }
   // 判定済みの問題のスラッシュを投影する（表示画面が state を受け取った後に送る）
-  try { slashRelay.setJudged(lastJudgedQno(data)); } catch { /* 同上 */ }
+  try { slashRelay.setJudged(lastJudgedQno(data), voidedQnos(data)); } catch { /* 同上 */ }
 }
 ch.onmessage = (e: MessageEvent<ChannelMessage>) => {
   if (e.data.type === 'hello') { broadcast(); try { slashRelay.resendLast(); } catch { /* 無視 */ } }
@@ -276,6 +276,10 @@ app.addEventListener('click', (e) => {
   if (a === 'abort') {
     const sf = uState(data, el.dataset.u!)?.kind === 'SF';
     if (!confirm(sf ? '現在の得点で判定を確定します。よろしいですか？' : '問題数上限などでこの組を打ち切ります。よろしいですか？')) return;
+  }
+  if (a === 'void') {
+    const s = uState(data, el.dataset.u!);
+    if (!s || !confirm(`Q.${currentQuestionNo(s)} を取り消して欠番にします（次の問題は Q.${currentQuestionNo(s) + 1}）。よろしいですか？`)) return;
   }
   const sr = stageAct(data, a, el);
   if (sr) {

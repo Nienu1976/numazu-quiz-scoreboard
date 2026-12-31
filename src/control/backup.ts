@@ -1,6 +1,7 @@
 // バックアップ（JSON書き出し/読み込み）、記録CSV、IndexedDB の自動バックアップ世代管理。
 import { getMode, idbNameOf } from './mode';
-import { fullName, normalizeData, type AppData } from './store';
+import { apply, createRound, currentQuestionNo } from '../engine';
+import { calcUnits, fullName, normalizeData, type AppData } from './store';
 
 export const BACKUP_APP = 'numazu-quiz-control';
 export const KEEP_GENERATIONS = 8;
@@ -32,22 +33,31 @@ export function parseBackup(text: string): { data: AppData; savedAt: string } {
 // ---- 記録CSV（1行1操作） ----
 const csvCell = (v: unknown) => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const OP: Record<string, string> = {
-  correct: '○', wrong: '×', through: 'スルー', setScore: '点数入力', finalize: '確定', abort: '打ち切り', sdStart: 'サドンデス開始',
+  correct: '○', wrong: '×', through: 'スルー', void: '問題の取り消し（欠番）', setScore: '点数入力', finalize: '確定', abort: '打ち切り', sdStart: 'サドンデス開始',
   selectEnvelope: '封筒選択', courseRoll: 'ルーレット', courseWish: 'コース希望', courseConfirm: 'コース確定', setTieOrder: '同点並べ替え', setTieInput: '同点の決め手入力',
 };
 
+/** 出題中の問題に対する操作（問題番号を付ける） */
+const QUESTION_EVENTS = new Set(['correct', 'wrong', 'through', 'void', 'selectEnvelope']);
 const TIE_LABEL: Record<string, string> = { half: '前半得点', streak1: '第1連答', streak2: '第2連答', rps: 'じゃんけん' };
 export function eventsCsv(d: AppData): string {
   const name = (id?: string) => { const p = d.players.find((q) => q.id === id); return p ? fullName(p) : id ?? ''; };
-  const rows: unknown[][] = [['通番', 'ラウンド', '組', '操作', '対象（表示名）', '点数']];
+  const rows: unknown[][] = [['通番', 'ラウンド', '組', '操作', '対象（表示名）', '点数', '問題番号']];
   let n = 0;
-  const add = (round: string, group: string, evs: AppData['r1Events']) => evs.forEach((e) => {
+  const add = (round: string, group: string, e: AppData['r1Events'][number], qno: number | '' = '') => {
     const x = e as { type: string; playerId?: string; score?: number; field?: string; value?: number | null };
-    rows.push([++n, round, group, OP[x.type] ?? x.type, name(x.playerId), x.type === 'setScore' ? x.score : x.type === 'setTieInput' ? `${TIE_LABEL[x.field ?? ''] ?? ''}=${x.value ?? '消去'}` : '']);
-  });
-  add('1R', '', d.r1Events);
-  (d.r2Events ?? []).forEach((evs, i) => add('2R', `第${i + 1}組`, evs));
-  return '﻿' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+    rows.push([++n, round, group, OP[x.type] ?? x.type, name(x.playerId), x.type === 'setScore' ? x.score : x.type === 'setTieInput' ? `${TIE_LABEL[x.field ?? ''] ?? ''}=${x.value ?? '消去'}` : '', qno]);
+  };
+  d.r1Events.forEach((e) => add('1R', '', e));
+  // 早押しはプレイ順。問題番号は、その操作の時点で出題中だった通し番号
+  for (const u of calcUnits(d)) {
+    let s = createRound(u.init);
+    for (const e of u.ref.events) {
+      add(u.ref.stage === 'r2' ? '2R' : u.ref.kind, u.ref.label, e, QUESTION_EVENTS.has(e.type) ? currentQuestionNo(s) : '');
+      s = apply(s, e);
+    }
+  }
+  return '\uFEFF' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
 
 // ---- 世代管理（純粋関数。IndexedDB 側から使う） ----

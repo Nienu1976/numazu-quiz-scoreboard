@@ -136,6 +136,18 @@ describe('スラッシュ中継: 判定ボタンで投影', () => {
     r.setJudged(106);
     expect(ids(posted)).toEqual(['cid-3', 'cid-2']);
   });
+  it('欠番にした問題のスラッシュは出さない。1手戻して判定されたら出す', async () => {
+    const { r, posted } = mk(() => res(200, { ok: true, lastId: 1, events: [ev(1)] }));
+    r.setJudged(104);
+    await r.pollOnce();
+    r.setJudged(105, [105]); // 105問目を取り消した
+    expect(posted).toEqual([]);
+    await r.pollOnce();
+    expect(posted).toEqual([]);
+    r.setJudged(104);
+    r.setJudged(105);
+    expect(ids(posted)).toEqual(['cid-1']);
+  });
   it('ペーパーの番号（100以下）は出さない', async () => {
     const { r, posted } = mk(() => res(200, { ok: true, lastId: 1, events: [ev(1, { qno: 5 })] }));
     r.setJudged(120); await r.pollOnce();

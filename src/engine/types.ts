@@ -9,6 +9,7 @@ export type Event =
   | { type: 'correct'; playerId: string }
   | { type: 'wrong'; playerId: string }
   | { type: 'through' }
+  | { type: 'void' } // 問題の取り消し（読み間違い等）: 番号は欠番、得点・問題数は変えない §1.5
   | { type: 'selectEnvelope'; envelopeId: string }
   | { type: 'setScore'; playerId: string; score: number }
   | { type: 'courseRoll'; course: string } // 3R: ルーレットで出たコース（乱数・手動指定はエンジン外で決めて記録）
@@ -85,6 +86,8 @@ export interface RoundState {
   lastAction: string;
   holder: string | null; // 2R 連答権
   correctHistory: string[]; // 3R-C 選択者決定用
+  /** 取り消して欠番にした通し問題番号 */
+  voided: number[];
   envelopes: Envelope[];
   currentEnvelope: string | null;
   questionWrongBy: string[];
