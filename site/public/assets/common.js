@@ -11,6 +11,12 @@ export function fillConfig(cfg, root = document) {
   root.querySelectorAll('[data-cfg]').forEach((el) => {
     const v = get(cfg, el.dataset.cfg);
     el.textContent = v ? String(v) : TBD;
+    const url = get(cfg, `${el.dataset.cfg}Url`);
+    if (v && url) {
+      const a = document.createElement('a');
+      a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = String(v);
+      el.replaceChildren(a);
+    }
     el.classList.toggle('tbd', !v);
   });
   const d = cfg.entry && fmtDeadline(cfg.entry);

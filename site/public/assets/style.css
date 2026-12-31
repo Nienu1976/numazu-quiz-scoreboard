@@ -131,6 +131,7 @@ dialog h3{font-size:20px;margin-bottom:16px}
 @media (max-width:560px){.info th{white-space:normal;width:6.5em}.btn{width:100%;text-align:center}.hero{padding:34px 0 42px}}
 .note{margin-top:10px}.steps{padding-left:1.4em}
 footer .tbd{color:var(--kinari)}
+footer a{color:var(--shiro);font-weight:700}
 .tools{margin-top:14px}
 
 .tabs{display:flex;gap:0;margin:0 0 22px;border-bottom:4px solid var(--ink)}
