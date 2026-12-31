@@ -69,7 +69,11 @@ const AFF = ['沼津東高OB', '静岡大学', '三島北高', '富士宮クイ�
   const click = async (sel, i = 0) => { await c.locator(sel).nth(i).click(); await sleep(120); };
   const has = async (sel) => (await c.locator(sel).count()) > 0;
   const unitButtons = (sel) => c.locator(sel);
-  const ans = (ev, i = 0) => click(`[data-act=ans][data-ev=${ev}]:not([disabled])`, i);
+  const ans = async (ev, i = 0) => {
+    // 3R-C は封筒を選ぶまで判定できない
+    if (await has('[data-act=env]:not([disabled])') && !(await has('[data-act=ans]:not([disabled])'))) await click('[data-act=env]:not([disabled])');
+    await click(`[data-act=ans][data-ev=${ev}]:not([disabled])`, i);
+  };
   const finalizeUnit = async () => { await click('[data-act=finalize]'); };
   // セット結果画面（帯のあと自動で出る）。勝ち抜けは左に大きく、敗退は右に小さく
   const checkResult = async (id, winners, total) => {
@@ -369,7 +373,7 @@ const AFF = ['沼津東高OB', '静岡大学', '三島北高', '富士宮クイ�
     await shot(`3R_${kind}_開始`);
     if (kind === '3R-C') {
       check(/封筒が未登録/.test(await c.locator('main').innerText()), '3R-C-0', '封筒CSV未読込のまま3R-Cを作ると警告が出る');
-      const csv = 'no,initial\n' + Array.from({ length: 40 }, (_, i) => `${i + 1},語${i + 1}`).join('\n');
+      const csv = 'no,initial\n' + Array.from({ length: 50 }, (_, i) => `${901 + i},語${i + 1}`).join('\n');
       await c.setInputFiles('#envcsv', { name: 'env.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
       await sleep(300);
       await click('[data-act=env]:not([disabled])');
@@ -526,8 +530,12 @@ const AFF = ['沼津東高OB', '静岡大学', '三島北高', '富士宮クイ�
   fs.writeFileSync(path.join(OUT, 'qno.json'), JSON.stringify(seq, null, 1));
   note('QNO-1', `ユニット別 通し問題番号（開始→終了後の次番号, 問題数）: ${seq.map((e) => `${e.k} ${e.start}→${e.end}(${e.qc})`).join(', ')}`);
   check(seq[0].start === 101, 'QNO-2', `2R 最初の組は Q.101 から（${seq[0].k}: ${seq[0].start}）`);
-  const gaps = seq.slice(1).filter((e, i) => e.start !== seq[i].end);
-  check(gaps.length === 0, 'QNO-3', `ユニットの切れ目で番号が連続（不連続 ${gaps.map((e) => e.k).join(',') || 'なし'}）`);
+  // 3R はコースごとに固定の番号（3R-A=701〜, 3R-B=801〜, 3R-C=封筒）。通し番号は 3R を飛ばして続く
+  const running = seq.filter((e) => !e.k.startsWith('3R'));
+  const gaps = running.slice(1).filter((e, i) => e.start !== running[i].end);
+  check(gaps.length === 0, 'QNO-3', `通し番号のユニットの切れ目で番号が連続（不連続 ${gaps.map((e) => e.k).join(',') || 'なし'}）`);
+  const fixed = seq.filter((e) => e.k === '3R-A' || e.k === '3R-B').every((e) => e.start === (e.k === '3R-A' ? 701 : 801));
+  check(fixed, 'QNO-5', '3R-A は Q.701、3R-B は Q.801 から');
   check(errs.length === 0, 'ERR-1', `ページエラー・コンソールエラーなし ${errs.slice(0, 5).join(' | ')}`);
   fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 1));
   await b.close();

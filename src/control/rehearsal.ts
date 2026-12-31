@@ -1,5 +1,5 @@
 // リハーサル用: ダミー参加者・ランダム点数・早押しの自動進行。乱数は注入でき、テストでは固定できる。
-import { canAnswer, dispatchScore, unassigned as unassignedOf } from '../engine';
+import { COURSE_QUESTION_NUMBERS, canAnswer, dispatchScore, unassigned as unassignedOf } from '../engine';
 import type { ParsedPlayer } from './csv';
 import {
   calcUnits, makeGroups, r1Dispatch, r1Finalized, r1State, r2Key, uDispatch, uState, uTimer, type AppData,
@@ -97,7 +97,7 @@ export function autoAdvance(d: AppData, rng: Rng = Math.random): AppData {
         cur = courseDispatch(cur, { type: 'courseConfirm' });
       }
     }
-    return create3R({ ...cur, envelopes: cur.envelopes.length ? cur.envelopes : Array.from({ length: 30 }, (_, i) => ({ id: `e${i + 1}`, questionNo: 901 + i, initial: `リハ${i + 1}` })) });
+    return create3R({ ...cur, envelopes: cur.envelopes.length ? cur.envelopes : Array.from({ length: 30 }, (_, i) => ({ id: `e${i + 1}`, questionNo: COURSE_QUESTION_NUMBERS['3R-C'].envelopeFirst + i, initial: `リハ${i + 1}` })) });
   }
   if (ready.exr && !d.units.some((u) => u.kind === 'ExR2')) {
     const e = exr1State(d);

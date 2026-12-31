@@ -35,13 +35,13 @@ describe('問題の取り消し（欠番 §1.5）', () => {
   it('番号だけ進み、得点・問題数は変わらない', () => {
     const before = replay(i, [ok('A')]);
     const s = replay(i, [ok('A'), vd]);
-    expect(currentQuestionNo(before)).toBe(102);
-    expect(currentQuestionNo(s)).toBe(103);
-    expect(questionBaseAfter(s)).toBe(102);
-    expect(s.voided).toEqual([102]);
+    expect(currentQuestionNo(before)).toBe(702);
+    expect(currentQuestionNo(s)).toBe(703);
+    expect(questionBaseAfter(s)).toBe(100);
+    expect(s.voided).toEqual([702]);
     expect(s.questionCount).toBe(1);
     expect(s.seats).toEqual(before.seats);
-    expect(s.lastAction).toContain('Q.102');
+    expect(s.lastAction).toContain('Q.702');
   });
   it('問題数上限に数えない', () => {
     const j = init('3R-A', ['A', 'B', 'C', 'D', 'E'], { seatsToWin: 2, config: { maxQuestions: 2 } });
@@ -64,9 +64,9 @@ describe('問題の取り消し（欠番 §1.5）', () => {
   it('SD 中の取り消し: 番号は進み、SDの上限問題数は減らない', () => {
     const base: Event[] = [{ type: 'sdStart', playerIds: ['A', 'B'], slots: 1 }];
     const s = replay(i, [...base, vd]);
-    expect(currentQuestionNo(s)).toBe(102);
+    expect(currentQuestionNo(s)).toBe(702);
     expect(s.sd!.questionCount).toBe(0);
-    expect(currentQuestionNo(replay(i, [...base, vd, ok('A')]))).toBe(103);
+    expect(currentQuestionNo(replay(i, [...base, vd, ok('A')]))).toBe(703);
   });
   it('SF: タイムアップ後に読まれていた問題を取り消すと入力終了', () => {
     const s = replay(init('SF', ['A', 'B', 'C']), [{ type: 'timeUp' }, vd]);

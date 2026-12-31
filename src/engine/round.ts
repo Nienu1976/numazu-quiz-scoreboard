@@ -1,4 +1,4 @@
-import { mergeConfig } from './config';
+import { COURSE_QUESTION_NUMBERS as COURSE_NO, mergeConfig } from './config';
 import { compareKeys } from './ranking';
 import { sdApply, sdStart } from './sd';
 import type { Entry, EngineConfig, Envelope, Event, PressKind, RoundState, Seat } from './types';
@@ -40,8 +40,8 @@ export interface RoundInit {
   envelopes?: { id: string; questionNo: number; initial: string }[];
   /** 通し問題番号の起点（このユニットの前までに消費した問題数）。既定=ペーパー100問 */
   questionBase?: number;
-  /** このユニットより前に読んだ封筒の問題の数 */
-  envelopeBase?: number;
+  /** このユニットより前に読んだ問題の数 */
+  readBase?: number;
 }
 
 export function createRound(init: RoundInit): RoundState {
@@ -59,7 +59,7 @@ export function createRound(init: RoundInit): RoundState {
     finalRanking: null, finalized: false, lastAction: '',
     holder: config.r2InitialHolder && init.kind === '2R'
       ? seats.filter((x) => x.o > 0).sort((a, b) => a.r1Rank - b.r1Rank)[0]?.playerId ?? null : null,
-    correctHistory: [], voided: [], envelopeReads: [], envelopeBase: init.envelopeBase ?? 0, currentEnvelope: null, questionWrongBy: [], timeUp: false, inputClosed: false,
+    correctHistory: [], voided: [], reads: [], readBase: init.readBase ?? 0, currentEnvelope: null, questionWrongBy: [], timeUp: false, inputClosed: false,
     questionBase: init.questionBase ?? QUESTION_BASE_PAPER,
     envelopes: (init.envelopes ?? []).map((e): Envelope => ({ ...e, used: false })),
   };
@@ -73,23 +73,36 @@ export function replay(init: RoundInit, events: Event[]): RoundState {
 
 export const QUESTION_BASE_PAPER = 100;
 
-/** 通し問題番号: いま出題中（または次に出す）問題の番号（表示・操作画面用） */
-export function currentQuestionNo(s: RoundState): number {
-  return s.questionBase + questionsUsed(s) + 1;
-}
+/** SD で読んだ問題の数（終了済み＋実施中） */
+const sdUsed = (s: RoundState): number => s.sdQuestionsDone + (s.sd && !s.sd.finished ? s.sd.questionCount : 0);
 /** このユニットで消費した問題番号の数（SD・欠番を含む） */
-export const questionsUsed = (s: RoundState): number =>
-  s.questionCount + s.sdQuestionsDone + (s.sd && !s.sd.finished ? s.sd.questionCount : 0) + s.voided.length
-  - s.envelopeReads.filter((r) => r.qno > 0).length;
+export const questionsUsed = (s: RoundState): number => s.questionCount + sdUsed(s) + s.voided.length;
+
 /** いま出題中の封筒（本戦中で選択済みのとき） */
 const openEnvelope = (s: RoundState): Envelope | undefined =>
   s.phase === 'main' ? s.envelopes.find((e) => e.id === s.currentEnvelope) : undefined;
-/** いま読む問題の番号: 封筒の問題は封筒の番号、それ以外は通し番号 */
-export const readingQuestionNo = (s: RoundState): number => openEnvelope(s)?.questionNo ?? currentQuestionNo(s);
-/** 読んだ順の位置（封筒の問題でも進む）。表示画面の帯が「いまの問題か」を比べるのに使う */
-export const readSeq = (s: RoundState): number => currentQuestionNo(s) + s.envelopeBase + s.envelopeReads.length;
-/** 次のユニットの起点: 直前のユニットの終了時点の通し番号 */
-export const questionBaseAfter = (s: RoundState): number => s.questionBase + questionsUsed(s);
+
+/** 3R-C: 開けていない封筒があるのに未選択（選ぶまで判定できない） */
+export const needsEnvelope = (s: RoundState): boolean =>
+  s.kind === '3R-C' && s.phase === 'main' && !s.currentEnvelope && s.envelopes.some((e) => !e.used);
+
+/**
+ * いま出題中（または次に出す）問題の番号。0=番号なし（3R-C の本戦で封筒を選んでいない）。
+ * 3R はコースごとの固定番号、それ以外は通し番号。
+ */
+export function currentQuestionNo(s: RoundState): number {
+  if (s.kind === '3R-A' || s.kind === '3R-B') return COURSE_NO[s.kind] + questionsUsed(s);
+  if (s.kind === '3R-C') {
+    if (s.phase === 'sd' || s.phase === 'needSD') return COURSE_NO['3R-C'].suddenDeathFirst + sdUsed(s) + s.voided.length;
+    return openEnvelope(s)?.questionNo ?? 0;
+  }
+  return s.questionBase + questionsUsed(s) + 1;
+}
+/** 読んだ順の位置（どの番号帯でも1問ごとに進む）。表示画面の帯が「いまの問題か」を比べるのに使う */
+export const readSeq = (s: RoundState): number => QUESTION_BASE_PAPER + s.readBase + s.reads.length + 1;
+/** 次のユニットの通し番号の起点。3R は通し番号を使わない */
+export const questionBaseAfter = (s: RoundState): number =>
+  s.kind.startsWith('3R') ? s.questionBase : s.questionBase + questionsUsed(s);
 
 function limitOf(s: RoundState): number | null {
   if (s.kind === 'F' && s.config.fReadToEnd) return null;
@@ -108,7 +121,7 @@ export function orderedPlay(s: RoundState): Seat[] {
 
 export function canAnswer(s: RoundState, playerId: string): boolean {
   const p = seatOf(s, playerId);
-  return !!p && p.status === 'play' && p.rest === 0 && s.phase === 'main';
+  return !!p && p.status === 'play' && p.rest === 0 && s.phase === 'main' && !needsEnvelope(s);
 }
 
 /** 3R-C 次の選択者 §7.4: 前問正解者。勝抜・失格済みなら在席者の判定基準最上位。正解がまだ無ければ1R最上位 */
@@ -128,8 +141,7 @@ function markWin(s: RoundState, p: Seat) {
 }
 
 function endQuestion(s: RoundState) {
-  const env = openEnvelope(s);
-  if (env) s.envelopeReads.push({ at: currentQuestionNo(s), qno: env.questionNo });
+  s.reads.push(currentQuestionNo(s));
   s.questionCount++;
   if (s.kind === 'F') {
     for (const p of s.seats) if (p.rest > 0 && !s.questionWrongBy.includes(p.playerId)) p.rest--;
@@ -231,7 +243,7 @@ function step(s: RoundState, ev: Event): boolean {
   }
   if (ev.type === 'selectEnvelope') return stepEnvelope(s, ev.envelopeId);
   if (ev.type === 'through') {
-    if (s.inputClosed) return false;
+    if (s.inputClosed || needsEnvelope(s)) return false;
     if (s.kind === '2R' && s.config.r2ThroughClears) s.holder = null;
     endQuestion(s);
     s.lastAction = 'スルー';
@@ -261,6 +273,7 @@ function stepSd(s: RoundState, ev: Event): boolean {
   s.seats.forEach((x) => { r1[x.playerId] = x.r1Rank; });
   const next = sdApply(s.sd!, ev, r1, s.config);
   if (next === s.sd) return false;
+  if (next.questionCount > s.sd!.questionCount) s.reads.push(currentQuestionNo(s));
   s.sd = next;
   s.lastAction = `SD: ${ev.type}`;
   if (next.finished) {
@@ -279,13 +292,14 @@ function stepSd(s: RoundState, ev: Event): boolean {
   return true;
 }
 
-/** 問題の取り消し §1.5: 通し番号の問題は番号だけ消費する。問題数（上限・Fの休み・SD上限）には数えない */
+/** 問題の取り消し §1.5: 番号だけ消費する。問題数（上限・Fの休み・SD上限）には数えない */
 function stepVoid(s: RoundState): boolean {
   if (s.inputClosed) return false;
   const env = openEnvelope(s);
-  const no = readingQuestionNo(s);
-  if (env) s.envelopeReads.push({ at: currentQuestionNo(s), qno: 0 }); // 封筒は使用済みのまま。通し番号は使わない
-  else s.voided.push(no);
+  if (s.kind === '3R-C' && s.phase === 'main' && !env) return false; // 取り消す番号が無い
+  const no = currentQuestionNo(s);
+  if (!env) s.voided.push(no); // 封筒の問題は封筒が使用済みになるだけ
+  s.reads.push(0);
   s.questionWrongBy = [];
   s.currentEnvelope = null;
   if (s.kind === 'SF' && s.timeUp) s.inputClosed = true; // 読まれていた最後の1問が無くなった

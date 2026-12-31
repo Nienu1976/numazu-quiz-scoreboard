@@ -104,22 +104,11 @@ export class SlashRelay {
   }
 
   // ---- 判定 → 投影 ----
-  /** 操作画面の状態が変わるたびに呼ぶ。通し番号は qno まで判定（正解・誤答・スルー）済み。保留中の該当分を投影する */
-  setJudged(qno: number, voided: number[] = [], envelopes: { at: number; qno: number }[] = []) {
-    // 読んだ順に並べる。封筒の問題（3R-C）は通し番号を使わないので、間に挟まる
+  /** 操作画面の状態が変わるたびに呼ぶ。reads=判定（正解・誤答・スルー・欠番）した問題の番号を読んだ順に。保留中の該当分を投影する */
+  setJudged(reads: number[]) {
     this.judged = new Map();
-    let seq = QUESTION_BASE_PAPER;
-    let e = 0;
-    for (let n = QUESTION_BASE_PAPER + 1; n <= qno + 1; n++) {
-      for (; e < envelopes.length && envelopes[e]!.at <= n; e++) {
-        seq++;
-        if (envelopes[e]!.qno > 0) this.judged.set(envelopes[e]!.qno, seq);
-      }
-      if (n > qno) break;
-      seq++;
-      if (!voided.includes(n)) this.judged.set(n, seq);
-    }
-    this.latest = seq;
+    reads.forEach((qno, i) => { if (qno > 0) this.judged.set(qno, QUESTION_BASE_PAPER + i + 1); });
+    this.latest = QUESTION_BASE_PAPER + reads.length;
     for (const [n, seq] of this.releasedQno) if (seq > this.latest + 1) this.releasedQno.delete(n); // データの消去・復元で番号が大きく戻った場合
     const seqOf = (c: SlashCue) => this.judged.get(c.qno)!;
     const ready = [...this.held.values()].filter((c) => this.isJudged(c.qno)).sort((a, b) => seqOf(a) - seqOf(b));

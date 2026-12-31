@@ -52,12 +52,21 @@ describe('記録CSV', () => {
     expect(lastJudgedQno(d)).toBe(103);
     expect(voidedQnos(d)).toEqual([102]);
   });
-  it('3R-C の封筒の問題は、問題番号が封筒の番号になる', () => {
+  it('3R はコース固定の番号（3R-C は封筒・サドンデスは951から）', () => {
     const base = mk();
+    const seats = base.players.map((p) => p.id);
     let d: AppData = { ...base, groups: null, r2Events: [], envelopes: [{ id: 'e1', questionNo: 901, initial: 'あ' }, { id: 'e2', questionNo: 902, initial: 'い' }],
-      units: [{ id: 'c', kind: '3R-C', label: 'Cコース', seats: base.players.map((p) => p.id), events: [], timer: [] }] };
-    for (const e of [{ type: 'selectEnvelope', envelopeId: 'e2' }, { type: 'through' }, { type: 'selectEnvelope', envelopeId: 'e1' }, { type: 'void' }, { type: 'through' }] as const) d = uDispatch(d, 'c', e);
-    const lines = eventsCsv(d).trim().split('\r\n').slice(-5);
-    expect(lines.map((l) => l.split(',').pop())).toEqual(['902', '902', '901', '901', '101']);
+      units: [{ id: 'a', kind: '3R-A', label: 'Aコース', seats, events: [], timer: [] }, { id: 'c', kind: '3R-C', label: 'Cコース', seats, events: [], timer: [] }] };
+    d = uDispatch(d, 'a', { type: 'void' });
+    d = uDispatch(d, 'a', { type: 'through' });
+    d = uDispatch(d, 'a', { type: 'abort' });
+    d = { ...d, units: d.units.map((u) => (u.id === 'a' ? { ...u, events: [...u.events.slice(0, 2)] } : u)) };
+    const a = eventsCsv(d).trim().split('\r\n').slice(-2);
+    expect(a.map((l) => l.split(',').pop())).toEqual(['701', '702']);
+    d = { ...d, units: d.units.slice(1) };
+    for (const e of [{ type: 'selectEnvelope', envelopeId: 'e2' }, { type: 'through' }, { type: 'selectEnvelope', envelopeId: 'e1' }, { type: 'void' },
+      { type: 'sdStart', playerIds: seats.slice(0, 3), slots: 1 }, { type: 'through' }] as const) d = uDispatch(d, 'c', e);
+    const c = eventsCsv(d).trim().split('\r\n').slice(-6);
+    expect(c.map((l) => l.split(',').pop())).toEqual(['902', '902', '901', '901', '', '951']);
   });
 });

@@ -7,6 +7,8 @@ import type { ChannelMessage } from '../../shared/protocol';
 
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); } }; };
 const res = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+/** 通し番号 101〜n を順に判定した状態 */
+const upTo = (n: number) => Array.from({ length: Math.max(0, n - 100) }, (_, i) => 101 + i);
 const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); };
 
 function mk(handler: (url: string, init: RequestInit) => Response | Promise<Response> = () => res(200, { ok: true, lastId: 0, events: [] }), on = true) {
@@ -81,7 +83,7 @@ describe('スラッシュ中継: 中継 → 表示画面への転送', () => {
   it('届いたスラッシュを ID 付きで BroadcastChannel に流す。カーソルを進めて二重転送しない', async () => {
     let batch: unknown[] = [ev(1), ev(2, { qno: 106, pos: 0 })];
     const { r, posted, calls } = mk(() => res(200, { ok: true, lastId: 2, events: batch }));
-    r.setJudged(106);
+    r.setJudged(upTo(106));
     await r.pollOnce();
     expect(posted.map((m) => m.type === 'slash' && m.cue)).toEqual([
       { id: 'cid-1', qno: 105, text: 'あいうえお', pos: 2 }, { id: 'cid-2', qno: 106, text: 'あいうえお', pos: 0 }]);
@@ -94,13 +96,13 @@ describe('スラッシュ中継: 中継 → 表示画面への転送', () => {
   });
   it('想定外の中身（型が違う）は転送しない', async () => {
     const { r, posted } = mk(() => res(200, { ok: true, lastId: 3, events: [{ id: 3, cid: 5, qno: 'x', text: 1, pos: 'a' }, ev(4, { text: undefined })] }));
-    r.setJudged(106);
+    r.setJudged(upTo(106));
     await r.pollOnce();
     expect(posted).toEqual([]);
   });
   it('表示画面が再読み込みされた時（hello）、直近30秒以内なら再送し、古ければ送らない', async () => {
     const { r, posted, tick } = mk(() => res(200, { ok: true, lastId: 1, events: [ev(1)] }));
-    r.setJudged(106);
+    r.setJudged(upTo(106));
     await r.pollOnce();
     posted.length = 0;
     tick(5000); r.resendLast();
@@ -115,42 +117,42 @@ describe('スラッシュ中継: 判定ボタンで投影', () => {
   const ids = (p: ChannelMessage[]) => p.map((m) => m.type === 'slash' && m.cue.id);
   it('判定前は出さず、判定されたら解答付きで1回だけ出す。1手戻す→再判定でも出し直さない', async () => {
     const { r, posted } = mk(() => res(200, { ok: true, lastId: 1, events: [ev(1, { answer: 'こたえ' })] }));
-    r.setJudged(104);
+    r.setJudged(upTo(104));
     await r.pollOnce();
     expect(posted).toEqual([]);
     expect(r.status.lastSlash).toMatchObject({ held: true });
-    r.setJudged(105);
+    r.setJudged(upTo(105));
     expect(posted).toEqual([{ type: 'slash', cue: { id: 'cid-1', qno: 105, text: 'あいうえお', pos: 2, answer: 'こたえ' } }]);
-    r.setJudged(104); r.resendLast(); r.setJudged(105); await r.pollOnce();
+    r.setJudged(upTo(104)); r.resendLast(); r.setJudged(upTo(105)); await r.pollOnce();
     expect(posted).toHaveLength(1);
   });
   it('次の問題のスラッシュが来ても判定前のものは出さない。判定後に届いた分はすぐ出す', async () => {
     let batch = [ev(2, { qno: 106 })];
     const { r, posted } = mk(() => res(200, { ok: true, lastId: 9, events: batch }));
-    r.setJudged(105);
+    r.setJudged(upTo(105));
     await r.pollOnce();
     expect(posted).toEqual([]);
     batch = [ev(3, { qno: 105 })];
     await r.pollOnce();
     expect(ids(posted)).toEqual(['cid-3']);
-    r.setJudged(106);
+    r.setJudged(upTo(106));
     expect(ids(posted)).toEqual(['cid-3', 'cid-2']);
   });
   it('欠番にした問題のスラッシュは出さない。1手戻して判定されたら出す', async () => {
     const { r, posted } = mk(() => res(200, { ok: true, lastId: 1, events: [ev(1)] }));
-    r.setJudged(104);
+    r.setJudged(upTo(104));
     await r.pollOnce();
-    r.setJudged(105, [105]); // 105問目を取り消した
+    r.setJudged([...upTo(104), 0]); // 105問目を取り消した
     expect(posted).toEqual([]);
     await r.pollOnce();
     expect(posted).toEqual([]);
-    r.setJudged(104);
-    r.setJudged(105);
+    r.setJudged(upTo(104));
+    r.setJudged(upTo(105));
     expect(ids(posted)).toEqual(['cid-1']);
   });
   it('ペーパーの番号（100以下）は出さない', async () => {
     const { r, posted } = mk(() => res(200, { ok: true, lastId: 1, events: [ev(1, { qno: 5 })] }));
-    r.setJudged(120); await r.pollOnce();
+    r.setJudged(upTo(120)); await r.pollOnce();
     expect(posted).toEqual([]);
   });
   it('lastJudgedQno: 正解・誤答・スルーで進み、1手戻すで戻る', () => {

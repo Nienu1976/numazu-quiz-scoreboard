@@ -1,6 +1,6 @@
 // 2R以降の各ラウンド画面（HTML文字列）と、その操作ハンドラ。main.ts の共通部分とは独立させてある。
 import {
-  canAnswer, canFinalize, currentQuestionNo, readingQuestionNo, dispatchScore, exr1Result, openCourses, rank1R, remainingMs, replayTimer, selectorOf, undo, unassigned,
+  canAnswer, canFinalize, currentQuestionNo, needsEnvelope, dispatchScore, exr1Result, openCourses, rank1R, remainingMs, replayTimer, selectorOf, undo, unassigned,
   type RoundState,
 } from '../engine';
 import type { DisplayCue } from '../shared/protocol';
@@ -50,10 +50,9 @@ export function unitTabs(d: AppData, stage: Stage): string {
 
 /** いま読む問題の番号。3R-C は封筒の番号を出し、未選択なら選ぶよう促す */
 function qnoText(s: RoundState): string {
-  const waiting = s.kind === '3R-C' && s.phase === 'main' && s.envelopes.length > 0 && !s.currentEnvelope;
-  return waiting
-    ? `<span class="qno">封筒を選択</span><span class="note">封筒なしで判定すると Q.${currentQuestionNo(s)} を使います</span>`
-    : `<span class="qno">Q.<b class="num">${readingQuestionNo(s)}</b></span>`;
+  if (needsEnvelope(s)) return '<span class="qno">封筒を選択</span><span class="note">封筒を選ぶと判定できます</span>';
+  const no = currentQuestionNo(s);
+  return `<span class="qno">Q.<b class="num">${no || '—'}</b></span>`;
 }
 
 /** ○/×を押すと何が起きるか（運営が判定を先読みできるよう、ボタン内に小さく出す） */
@@ -163,8 +162,8 @@ export function pressPanel(d: AppData, key: string, rehearsal = false): string {
     <div class="strip"><div class="cols" style="grid-template-columns:repeat(${s.seats.length},minmax(0,1fr))">${who}${btns('o', '○', 'correct')}${btns('x', '×', 'wrong')}</div></div>
     <div class="side">
       <button class="btn undo" data-act="undo" data-u="${k}" ${evs.length && !fin ? '' : 'disabled'}>1手戻す<small>${fin ? '確定済み（取り消すと戻せます）' : evs.length ? `直前：${esc(fixLast(s.lastAction)) || '—'}` : '戻す操作がありません'}</small></button>
-      <button class="btn thru" data-act="through" data-u="${k}" ${!blocker && ((s.phase === 'main' && !s.inputClosed) || s.phase === 'sd') ? '' : 'disabled'}>スルー</button>
-      <button class="btn" data-act="void" data-u="${k}" ${!blocker && ((s.phase === 'main' && !s.inputClosed) || s.phase === 'sd') ? '' : 'disabled'} title="読み間違いなどで、この問題を無かったことにします。番号は欠番になります">問題を取り消す（欠番）</button>
+      <button class="btn thru" data-act="through" data-u="${k}" ${!blocker && !needsEnvelope(s) && ((s.phase === 'main' && !s.inputClosed) || s.phase === 'sd') ? '' : 'disabled'}>スルー</button>
+      <button class="btn" data-act="void" data-u="${k}" ${!blocker && (s.kind !== '3R-C' || s.phase !== 'main' || s.currentEnvelope) && ((s.phase === 'main' && !s.inputClosed) || s.phase === 'sd') ? '' : 'disabled'} title="読み間違いなどで、この問題を無かったことにします。番号は欠番になります">問題を取り消す（欠番）</button>
       ${doneBtn}
       ${s.kind === 'SF' ? revealButtons(d, key, s) : ''}
       ${s.phase === 'done' && !fin ? `<button class="btn pri" data-act="finalize" data-u="${k}">この${s.kind === 'F' ? '決勝' : '組'}を確定</button>` : ''}
@@ -200,7 +199,7 @@ function customSd(d: AppData, key: string, s: RoundState): string {
 
 function envelopePanel(d: AppData, key: string, s: RoundState): string {
   if (!d.envelopes.length) {
-    return `<div class="warn-box">封筒が未登録です。CSV（問題番号,冒頭1単語）を読み込むか、下の「封筒を追加」で登録してください。封筒なしでも○×は入力できます。
+    return `<div class="warn-box">封筒が未登録です。CSV（問題番号901〜950,冒頭1単語）を読み込むか、下の「封筒を追加」で登録してください。封筒なしでも○×は入力できます（問題番号とスラッシュは出ません）。
       <label class="btn navy">封筒CSVを読み込む<input type="file" id="envcsv" accept=".csv,text/csv,.txt" hidden></label></div>`;
   }
   const cur = s.currentEnvelope;
@@ -229,7 +228,7 @@ function orderRow(d: AppData, stage: Stage): string {
   const us = calcUnits(d).filter((u) => u.ref.stage === stage);
   if (us.length < 2) return '';
   const started = us.some((u) => u.ref.events.length);
-  return `<div class="row" style="margin-top:10px"><span>プレイ順（問題番号はこの順に続きます）:</span>${us.map((u, i) => `<span class="ord">${i + 1}. ${esc(u.ref.label)} <button class="btn" data-act="ord-unit" data-u="${esc(u.ref.key)}" data-d="-1" ${i === 0 || started ? 'disabled' : ''}>↑</button><button class="btn" data-act="ord-unit" data-u="${esc(u.ref.key)}" data-d="1" ${i === us.length - 1 || started ? 'disabled' : ''}>↓</button></span>`).join('')}</div>`;
+  return `<div class="row" style="margin-top:10px"><span>${stage === 'r3' ? 'プレイ順（3Rの問題番号はコースごとに固定です）' : 'プレイ順（問題番号はこの順に続きます）'}:</span>${us.map((u, i) => `<span class="ord">${i + 1}. ${esc(u.ref.label)} <button class="btn" data-act="ord-unit" data-u="${esc(u.ref.key)}" data-d="-1" ${i === 0 || started ? 'disabled' : ''}>↑</button><button class="btn" data-act="ord-unit" data-u="${esc(u.ref.key)}" data-d="1" ${i === us.length - 1 || started ? 'disabled' : ''}>↓</button></span>`).join('')}</div>`;
 }
 
 // ---------- 各段階 ----------

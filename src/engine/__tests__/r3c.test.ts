@@ -9,7 +9,8 @@ const rep = (n: number, e: Event) => Array.from({ length: n }, () => e);
 
 describe('3R-C Initial7', () => {
   const ids = ['D', 'E', 'F', 'G', 'H'];
-  const i = init('3R-C', ids, { seatsToWin: 2, envelopes });
+  const i = init('3R-C', ids, { seatsToWin: 2 }); // 封筒未登録（手入力）
+  const withEnv = init('3R-C', ids, { seatsToWin: 2, envelopes });
   it('1問目の選択者は組内1R最上位', () => {
     expect(selectorOf(replay(i, []))).toBe('D');
   });
@@ -43,18 +44,18 @@ describe('3R-C Initial7', () => {
     expect(seat(replay(i, rep(3, ng('E'))), 'E').status).toBe('out');
   });
   it('封筒: 選択→使用済み、再選択不可、問題終了で現在封筒クリア', () => {
-    let s = replay(i, [env('e1', 1, 'あ')]);
+    let s = replay(withEnv, [env('e1', 1, 'あ')]);
     expect(s.currentEnvelope).toBe('e1');
     expect(s.envelopes.find((e) => e.id === 'e1')!.used).toBe(true);
-    expect(replay(i, [env('e1', 1, ''), env('e2', 2, '')]).currentEnvelope).toBe('e1'); // 出題中は選べない
-    s = replay(i, [env('e1', 1, ''), ok('E')]);
+    expect(replay(withEnv, [env('e1', 1, ''), env('e2', 2, '')]).currentEnvelope).toBe('e1'); // 出題中は選べない
+    s = replay(withEnv, [env('e1', 1, ''), ok('E')]);
     expect(s.currentEnvelope).toBeNull();
-    s = replay(i, [env('e1', 1, ''), ok('E'), env('e1', 1, '')]);
+    s = replay(withEnv, [env('e1', 1, ''), ok('E'), env('e1', 1, '')]);
     expect(s.currentEnvelope).toBeNull(); // 選択済みは再選択不可
-    s = replay(i, [env('zz', 1, '')]);
+    s = replay(withEnv, [env('zz', 1, '')]);
     expect(s.currentEnvelope).toBeNull();
   });
-  it('封筒未選択でも○×は受け付ける', () => {
+  it('封筒が未登録なら選ばなくても○×を受け付ける', () => {
     expect(seat(replay(i, [ok('E')]), 'E').o).toBe(1);
   });
   it('打ち切り判定: ○多 → ×少 → SD → 1R', () => {

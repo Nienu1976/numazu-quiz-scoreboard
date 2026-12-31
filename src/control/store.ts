@@ -169,12 +169,12 @@ export function pressRefs(d: AppData): PressRef[] {
   return [...r2, ...rest];
 }
 
-function initOf(d: AppData, ref: PressRef, questionBase: number, envelopeBase: number): RoundInit {
+function initOf(d: AppData, ref: PressRef, questionBase: number, readBase: number): RoundInit {
   const rk = rank1R(r1State(d));
   return {
     kind: ref.kind,
     questionBase,
-    envelopeBase,
+    readBase,
     seatsToWin: ref.seatsToWin,
     envelopes: ref.kind === '3R-C' ? d.envelopes : undefined,
     entries: ref.seats.map((id) => {
@@ -192,23 +192,23 @@ export function calcUnits(d: AppData): UnitCalc[] {
   const deps = [d.players, d.r1Events, d.groups, d.r2Events, d.r2Order, d.units, d.envelopes];
   if (calcMemo && calcMemo.deps.every((x, i) => x === deps[i])) return calcMemo.out;
   let base = QUESTION_BASE_PAPER;
-  let envBase = 0;
+  let readBase = 0;
   const out = pressRefs(d).map((ref) => {
-    const init = initOf(d, ref, base, envBase);
+    const init = initOf(d, ref, base, readBase);
     const state = replay(init, ref.events);
     base = questionBaseAfter(state);
-    envBase += state.envelopeReads.length;
+    readBase += state.reads.length;
     return { ref, init, state };
   });
   calcMemo = { deps, out };
   return out;
 }
-/** 判定（正解・誤答・スルー・欠番）が済んだ最後の通し問題番号。早押しがまだ無ければ 100（ペーパー分）。スラッシュの投影に使う */
+/** 使い終わった最後の通し問題番号。早押しがまだ無ければ 100（ペーパー分）。3R は通し番号を使わない */
 export const lastJudgedQno = (d: AppData): number => Math.max(QUESTION_BASE_PAPER, ...calcUnits(d).map((u) => questionBaseAfter(u.state)));
-/** 取り消して欠番にした通し問題番号（全ユニット） */
+/** 取り消して欠番にした問題番号（全ユニット） */
 export const voidedQnos = (d: AppData): number[] => calcUnits(d).flatMap((u) => u.state.voided);
-/** 通し番号を使わずに読んだ封筒の問題（読んだ順） */
-export const envelopeReads = (d: AppData) => calcUnits(d).flatMap((u) => u.state.envelopeReads);
+/** 判定（○×・スルー・欠番）した問題の番号を読んだ順に（全ユニット）。スラッシュの投影に使う */
+export const judgedReads = (d: AppData): number[] => calcUnits(d).flatMap((u) => u.state.reads);
 export const unitCalc = (d: AppData, key: string): UnitCalc | undefined => calcUnits(d).find((u) => u.ref.key === key);
 export const uState = (d: AppData, key: string): RoundState | null => unitCalc(d, key)?.state ?? null;
 export const uQuestionNo = (d: AppData, key: string): number | null => {

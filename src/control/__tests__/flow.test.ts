@@ -5,7 +5,7 @@ import { outcome } from '../flow';
 import type { RoundState } from '../../engine';
 
 /** 通し番号を使った数（3R-C の封筒の問題は使わない） */
-const numbersUsed = (s: RoundState) => s.questionCount + (s.sd?.questionCount ?? 0) - s.envelopeReads.filter((r) => r.qno > 0).length;
+const numbersUsed = (s: RoundState) => (s.kind.startsWith('3R') ? 0 : s.questionCount + (s.sd?.questionCount ?? 0) + s.voided.length);
 
 const seeded = (seed = 1) => () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
 
@@ -81,7 +81,7 @@ describe('プレイ順・入力ロック・問題番号', () => {
     const tryIt = uDispatch(d, b.id, { type: 'through' });
     expect(tryIt).toBe(d);
   });
-  it('3Rのプレイ順を入れ替えると問題番号は新しい順で連結され、重複しない', () => {
+  it('3Rの問題番号はコース固定で、プレイ順を入れ替えても通し番号は変わらない', () => {
     const { d: d0, rng } = to3R();
     let d = moveUnit(d0, '3R-C', -1);
     d = moveUnit(d, '3R-C', -1);
@@ -93,7 +93,7 @@ describe('プレイ順・入力ロック・問題番号', () => {
       const s = uState(d, id)!;
       ranges.push([s.questionBase, s.questionBase + numbersUsed(s)]);
     }
-    for (let i = 1; i < ranges.length; i++) expect(ranges[i][0]).toBe(ranges[i - 1][1]);
+    expect(new Set(ranges.flat()).size).toBe(1); // 3R は通し番号を使わない
     // 開始後は入れ替え不可
     expect(moveUnit(d, '3R-A', 1)).toBe(d);
   });

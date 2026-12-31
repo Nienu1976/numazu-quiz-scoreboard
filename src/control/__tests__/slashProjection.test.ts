@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SlashRelay } from '../slashRelay';
 import { buildPayload } from '../payload';
-import { addPlayers, calcUnits, emptyData, envelopeReads, lastJudgedQno, voidedQnos, r1Dispatch, uDispatch, uUndo, type AppData, type Tab } from '../store';
+import { addPlayers, calcUnits, emptyData, judgedReads, lastJudgedQno, r1Dispatch, uDispatch, uUndo, type AppData, type Tab } from '../store';
 import { slashSeqOf, slashTargetOf } from '../../shared/slashTarget';
 import { SlashBandState } from '../../display/slashBand';
 import { canAnswer } from '../../engine';
@@ -18,7 +18,7 @@ function mkData(kind: PressKind, tab: Tab): AppData {
   const seats = d.players.map((p) => p.id);
   d = { ...d, ui: { ...d.ui, tab, group: 0 } };
   return kind === '2R' ? { ...d, groups: [seats], r2Events: [[]], r2Order: [0] }
-    : { ...d, envelopes: Array.from({ length: 30 }, (_, i) => ({ id: `e${i}`, questionNo: i + 1, initial: `語${i}` })), units: [{ id: 'u', kind, label: 'x', seats, events: [], timer: [] }] };
+    : { ...d, envelopes: Array.from({ length: 30 }, (_, i) => ({ id: `e${i}`, questionNo: 901 + i, initial: `語${i}` })), units: [{ id: 'u', kind, label: 'x', seats, events: [], timer: [] }] };
 }
 
 async function run(kind: PressKind, tab: Tab, withSlash: boolean, sd: boolean) {
@@ -32,7 +32,7 @@ async function run(kind: PressKind, tab: Tab, withSlash: boolean, sd: boolean) {
   const key = () => calcUnits(d)[0]!.ref.key;
   const state = () => calcUnits(d)[0]!.state;
   const band = new SlashBandState();
-  const sync = () => { band.onQuestion(slashSeqOf(buildPayload(d))); relay.setJudged(lastJudgedQno(d), voidedQnos(d), envelopeReads(d)); };
+  const sync = () => { band.onQuestion(slashSeqOf(buildPayload(d))); relay.setJudged(judgedReads(d)); };
   if (sd) d = uDispatch(d, key(), { type: 'sdStart', playerIds: state().seats.slice(0, 6).map((x) => x.playerId), slots: 2 });
   sync();
   const shown: string[] = [];
@@ -72,9 +72,9 @@ describe('全早押しラウンドで、正解・誤答・スルーのどれで�
     const last = r.posted.at(-1)!;
     const n = r.posted.length;
     d = uUndo(d, r.key);
-    r.relay.setJudged(lastJudgedQno(d));
+    r.relay.setJudged(judgedReads(d));
     d = uDispatch(d, r.key, { type: 'through' });
-    r.relay.setJudged(lastJudgedQno(d));
+    r.relay.setJudged(judgedReads(d));
     expect(r.posted).toHaveLength(n);
     const band = new SlashBandState();
     expect(band.onCue({ ...last, id: 'late', pos: 2 }, 0)).toBe(true);
@@ -94,7 +94,7 @@ describe('3R-C: スラッシュは選ばれた封筒の問題番号に追従す�
     const x = { d: mkData('3R-C', 'r3'), posted, relay } as { d: AppData; posted: SlashCue[]; relay: SlashRelay };
     const band = new SlashBandState();
     const target = () => slashTargetOf(buildPayload(x.d));
-    const sync = () => { band.onQuestion(slashSeqOf(buildPayload(x.d))); relay.setJudged(lastJudgedQno(x.d), voidedQnos(x.d), envelopeReads(x.d)); };
+    const sync = () => { band.onQuestion(slashSeqOf(buildPayload(x.d))); relay.setJudged(judgedReads(x.d)); };
     const ev = (e: Event) => { x.d = uDispatch(x.d, 'u', e); sync(); };
     const undo = () => { x.d = uUndo(x.d, 'u'); sync(); };
     const send = async (qno: number, pos = 1) => { batch = [{ id: ++id, cid: `c${id}`, qno, text: `問題${qno}`, pos }]; await relay.pollOnce(); batch = []; };
@@ -109,49 +109,51 @@ describe('3R-C: スラッシュは選ばれた封筒の問題番号に追従す�
     expect(t.target()).toMatchObject({ qno: 0, active: false });
     expect(t.target().label).toContain('封筒');
     t.ev(t.env(17));
-    expect(t.target()).toMatchObject({ qno: 17, active: true });
-    await t.send(17);
+    expect(t.target()).toMatchObject({ qno: 917, active: true });
+    await t.send(917);
     expect(t.x.posted).toEqual([]);
     t.ev({ type: 'correct', playerId: t.who() });
-    expect(t.x.posted.map((c) => [c.qno, c.seq])).toEqual([[17, 101]]);
+    expect(t.x.posted.map((c) => [c.qno, c.seq])).toEqual([[917, 101]]);
     expect(t.band.onCue(t.x.posted[0]!, 1000)).toBe(true);
     t.ev(t.env(3)); // 次の封筒を選んでも帯は消えない（通し番号は進んでいない）
-    expect(t.band.current(1001)?.qno).toBe(17);
+    expect(t.band.current(1001)?.qno).toBe(917);
     t.ev({ type: 'through' });
     expect(t.band.current(1002)).toBeNull();
   });
-  it('封筒の問題は通し番号を進めないので、次の通し番号の問題は読まれるまで投影しない', async () => {
+  it('封筒の問題は通し番号を使わない。選ばずに判定はできない', async () => {
     const t = setup();
     await t.send(101, -1);
+    const before = t.x.d;
+    t.ev({ type: 'through' });
+    expect(t.x.d).toBe(before);
     t.ev(t.env(5)); t.ev({ type: 'through' });
-    t.ev(t.env(6)); t.ev({ type: 'through' });
     expect(t.x.posted).toEqual([]);
     expect(lastJudgedQno(t.x.d)).toBe(100);
   });
-  it('封筒を選ばずに判定した問題は通し番号の問題として扱う', async () => {
-    const t = setup();
-    t.ev(t.env(5)); t.ev({ type: 'through' });
-    await t.send(101);
-    t.ev({ type: 'through' });
-    expect(t.x.posted.map((c) => [c.qno, c.seq])).toEqual([[101, 102]]);
-  });
   it('取り消した封筒の問題は投影しない（封筒は使用済みのまま）。次の封筒の問題は投影する', async () => {
     const t = setup();
-    t.ev(t.env(9)); await t.send(9);
+    t.ev(t.env(9)); await t.send(909);
     t.ev({ type: 'void' });
     expect(t.x.posted).toEqual([]);
     expect(t.target().qno).toBe(0);
-    t.ev(t.env(2)); await t.send(2);
+    t.ev(t.env(2)); await t.send(902);
     t.ev({ type: 'through' });
-    expect(t.x.posted.map((c) => [c.qno, c.seq])).toEqual([[2, 102]]);
+    expect(t.x.posted.map((c) => [c.qno, c.seq])).toEqual([[902, 102]]);
     expect(t.band.onCue(t.x.posted[0]!, 1)).toBe(true);
   });
-  it('サドンデス中と封筒未登録のときは通し番号', () => {
+  it('サドンデス中は 951 から。封筒未登録のときは対象外', async () => {
     const t = setup();
     t.ev(t.env(4)); t.ev({ type: 'through' });
     t.ev({ type: 'sdStart', playerIds: calcUnits(t.x.d)[0]!.state.seats.slice(0, 3).map((p) => p.playerId), slots: 1 });
-    expect(t.target()).toMatchObject({ qno: 101, active: true });
+    expect(t.target()).toMatchObject({ qno: 951, active: true });
+    await t.send(951);
+    t.ev({ type: 'through' });
+    expect(t.x.posted.map((c) => [c.qno, c.seq])).toEqual([[951, 102]]);
     const n = { ...mkData('3R-C', 'r3'), envelopes: [] };
-    expect(slashTargetOf(buildPayload(n))).toMatchObject({ qno: 101, active: true });
+    expect(slashTargetOf(buildPayload(n))).toMatchObject({ qno: 0, active: false });
+  });
+  it('3R-A・3R-B は固定の番号', () => {
+    expect(slashTargetOf(buildPayload(mkData('3R-A', 'r3'))).qno).toBe(701);
+    expect(slashTargetOf(buildPayload(mkData('3R-B', 'r3'))).qno).toBe(801);
   });
 });

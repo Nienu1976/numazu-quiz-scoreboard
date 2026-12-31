@@ -22,10 +22,9 @@ export function slashTargetOf(p: DisplayPayload | undefined): SlashTarget {
       const r = p.round;
       if (!r) return NONE('待機中');
       if (r.phase === 'done' || r.phase === 'needSD') return NONE(`${r.label} 終了`);
-      // 3R-C は通し番号ではなく、選ばれた封筒の問題番号（問題ファイルの番号）に追従する
-      if (r.kind === '3R-C' && r.phase === 'main' && r.envelopes?.length) {
-        const qno = r.envelopes.find((e) => e.current)?.questionNo ?? 0;
-        return { qno, active: qno > 0, label: qno > 0 ? r.label : `${r.label} 封筒の選択待ち` };
+      // 3R-C の本戦は、封筒を選ぶまで番号が無い（questionNo=0）
+      if (r.kind === '3R-C' && r.phase === 'main' && !r.questionNo && r.envelopes?.some((e) => !e.used)) {
+        return { qno: 0, active: false, label: `${r.label} 封筒の選択待ち` };
       }
       const qno = r.questionNo;
       return { qno, active: qno > 0, label: `${r.label}${r.phase === 'sd' ? ' SD' : ''}` };
