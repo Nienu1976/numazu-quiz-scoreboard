@@ -1,5 +1,5 @@
 // 表示画面へ送るデータの組み立て。ここで displayName / 席・得点だけを取り出す（本名・ふりがな・連絡先は触らない）。
-import { apply, currentQuestionNo, rank1R, remainingMs, replayTimer, selectorOf, type RoundState } from '../engine';
+import { apply, currentQuestionNo, readSeq, rank1R, remainingMs, replayTimer, selectorOf, type RoundState } from '../engine';
 import type { DisplayCourse, DisplayPayload, DisplayRoundSeat, DisplaySeat } from '../shared/protocol';
 import { COURSES, COURSE_NAME, courseDone, courseState, exr1Advancers, exr1State } from './flow';
 import { selectedKey, TAB_STAGE } from './stages';
@@ -41,7 +41,7 @@ export function buildPayload(d: AppData, now = Date.now()): DisplayPayload {
           groupIndex: gi, groupCount: d.groups.length, label: `第${gi + 1}組`,
           phase: s.phase, seatsToWin: s.seatsToWin,
           winCount: s.seats.filter((x) => x.status === 'win').length,
-          questionCount: s.questionCount, questionNo: r2QuestionNo(d, gi) ?? 0, seats,
+          questionCount: s.questionCount, questionNo: r2QuestionNo(d, gi) ?? 0, readSeq: readSeq(s), seats,
           sdPlayers: (s.sd?.players ?? s.sdPending?.players ?? []).map(seatNoOf),
           finalRanking: s.finalRanking ? s.finalRanking.map(seatNoOf) : null,
           ...(s.sd && !s.sd.finished ? { sdRemaining: s.sd.maxQuestions - s.sd.questionCount } : {}),
@@ -71,7 +71,7 @@ export function buildPayload(d: AppData, now = Date.now()): DisplayPayload {
           kind: s.kind as Exclude<typeof s.kind, '2R'>, unitKey: c.ref.key, label: c.ref.label,
           unitIndex: units.indexOf(c), unitCount: units.length, phase: s.phase, seatsToWin: s.seatsToWin,
           winCount: s.seats.filter((x) => x.status === 'win').length, questionCount: s.questionCount,
-          questionNo: currentQuestionNo(s),
+          questionNo: currentQuestionNo(s), readSeq: readSeq(s),
           seats, sdPlayers: (s.sd?.players ?? s.sdPending?.players ?? []).map(seatNoOf),
           finalRanking: s.finalRanking ? s.finalRanking.map(seatNoOf) : null,
           ...(s.sd && !s.sd.finished ? { sdRemaining: s.sd.maxQuestions - s.sd.questionCount } : {}),

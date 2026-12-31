@@ -1,6 +1,6 @@
 // バックアップ（JSON書き出し/読み込み）、記録CSV、IndexedDB の自動バックアップ世代管理。
 import { getMode, idbNameOf } from './mode';
-import { apply, createRound, currentQuestionNo } from '../engine';
+import { apply, createRound, readingQuestionNo } from '../engine';
 import { calcUnits, fullName, normalizeData, type AppData } from './store';
 
 export const BACKUP_APP = 'numazu-quiz-control';
@@ -53,8 +53,10 @@ export function eventsCsv(d: AppData): string {
   for (const u of calcUnits(d)) {
     let s = createRound(u.init);
     for (const e of u.ref.events) {
-      add(u.ref.stage === 'r2' ? '2R' : u.ref.kind, u.ref.label, e, QUESTION_EVENTS.has(e.type) ? currentQuestionNo(s) : '');
-      s = apply(s, e);
+      const next = apply(s, e);
+      // 封筒選択の行は、選んだ封筒の番号（選択後の状態）で出す
+      add(u.ref.stage === 'r2' ? '2R' : u.ref.kind, u.ref.label, e, QUESTION_EVENTS.has(e.type) ? readingQuestionNo(e.type === 'selectEnvelope' ? next : s) : '');
+      s = next;
     }
   }
   return '\uFEFF' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';

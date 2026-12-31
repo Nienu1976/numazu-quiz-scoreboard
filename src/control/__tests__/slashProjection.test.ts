@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SlashRelay } from '../slashRelay';
 import { buildPayload } from '../payload';
-import { addPlayers, calcUnits, emptyData, fileQuestionNos, lastJudgedQno, voidedQnos, r1Dispatch, uDispatch, uUndo, type AppData, type Tab } from '../store';
+import { addPlayers, calcUnits, emptyData, envelopeReads, lastJudgedQno, voidedQnos, r1Dispatch, uDispatch, uUndo, type AppData, type Tab } from '../store';
 import { slashSeqOf, slashTargetOf } from '../../shared/slashTarget';
 import { SlashBandState } from '../../display/slashBand';
 import { canAnswer } from '../../engine';
@@ -32,7 +32,7 @@ async function run(kind: PressKind, tab: Tab, withSlash: boolean, sd: boolean) {
   const key = () => calcUnits(d)[0]!.ref.key;
   const state = () => calcUnits(d)[0]!.state;
   const band = new SlashBandState();
-  const sync = () => { band.onQuestion(slashSeqOf(buildPayload(d))); relay.setJudged(lastJudgedQno(d), voidedQnos(d), fileQuestionNos(d)); };
+  const sync = () => { band.onQuestion(slashSeqOf(buildPayload(d))); relay.setJudged(lastJudgedQno(d), voidedQnos(d), envelopeReads(d)); };
   if (sd) d = uDispatch(d, key(), { type: 'sdStart', playerIds: state().seats.slice(0, 6).map((x) => x.playerId), slots: 2 });
   sync();
   const shown: string[] = [];
@@ -94,7 +94,7 @@ describe('3R-C: スラッシュは選ばれた封筒の問題番号に追従す�
     const x = { d: mkData('3R-C', 'r3'), posted, relay } as { d: AppData; posted: SlashCue[]; relay: SlashRelay };
     const band = new SlashBandState();
     const target = () => slashTargetOf(buildPayload(x.d));
-    const sync = () => { band.onQuestion(slashSeqOf(buildPayload(x.d))); relay.setJudged(lastJudgedQno(x.d), voidedQnos(x.d), fileQuestionNos(x.d)); };
+    const sync = () => { band.onQuestion(slashSeqOf(buildPayload(x.d))); relay.setJudged(lastJudgedQno(x.d), voidedQnos(x.d), envelopeReads(x.d)); };
     const ev = (e: Event) => { x.d = uDispatch(x.d, 'u', e); sync(); };
     const undo = () => { x.d = uUndo(x.d, 'u'); sync(); };
     const send = async (qno: number, pos = 1) => { batch = [{ id: ++id, cid: `c${id}`, qno, text: `問題${qno}`, pos }]; await relay.pollOnce(); batch = []; };
@@ -120,11 +120,20 @@ describe('3R-C: スラッシュは選ばれた封筒の問題番号に追従す�
     t.ev({ type: 'through' });
     expect(t.band.current(1002)).toBeNull();
   });
-  it('通し番号と同じ番号の問題は、3R-C の枠では投影しない', async () => {
+  it('封筒の問題は通し番号を進めないので、次の通し番号の問題は読まれるまで投影しない', async () => {
     const t = setup();
     await t.send(101, -1);
     t.ev(t.env(5)); t.ev({ type: 'through' });
+    t.ev(t.env(6)); t.ev({ type: 'through' });
     expect(t.x.posted).toEqual([]);
+    expect(lastJudgedQno(t.x.d)).toBe(100);
+  });
+  it('封筒を選ばずに判定した問題は通し番号の問題として扱う', async () => {
+    const t = setup();
+    t.ev(t.env(5)); t.ev({ type: 'through' });
+    await t.send(101);
+    t.ev({ type: 'through' });
+    expect(t.x.posted.map((c) => [c.qno, c.seq])).toEqual([[101, 102]]);
   });
   it('取り消した封筒の問題は投影しない（封筒は使用済みのまま）。次の封筒の問題は投影する', async () => {
     const t = setup();
@@ -135,9 +144,11 @@ describe('3R-C: スラッシュは選ばれた封筒の問題番号に追従す�
     t.ev(t.env(2)); await t.send(2);
     t.ev({ type: 'through' });
     expect(t.x.posted.map((c) => [c.qno, c.seq])).toEqual([[2, 102]]);
+    expect(t.band.onCue(t.x.posted[0]!, 1)).toBe(true);
   });
-  it('サドンデス中と封筒未登録のときは通し番号のまま', () => {
+  it('サドンデス中と封筒未登録のときは通し番号', () => {
     const t = setup();
+    t.ev(t.env(4)); t.ev({ type: 'through' });
     t.ev({ type: 'sdStart', playerIds: calcUnits(t.x.d)[0]!.state.seats.slice(0, 3).map((p) => p.playerId), slots: 1 });
     expect(t.target()).toMatchObject({ qno: 101, active: true });
     const n = { ...mkData('3R-C', 'r3'), envelopes: [] };

@@ -23,6 +23,8 @@ export interface DisplayRound {
   unitKey: string; label: string; unitIndex: number; unitCount: number;
   phase: 'main' | 'needSD' | 'sd' | 'done';
   seatsToWin: number; winCount: number; questionCount: number; questionNo: number;
+  /** 読んだ順の位置（封筒の問題でも進む）。スラッシュ帯の出し入れ用 */
+  readSeq?: number;
   seats: DisplayRoundSeat[];
   sdPlayers: number[]; finalRanking: number[] | null;
   /** 操作画面でセット結果画面を閉じた（盤面に戻す） */
@@ -78,6 +80,7 @@ export interface DisplayPayload {
     questionCount: number;
     /** 通し問題番号（いま出題中／次に出す問題。ペーパー100問の次の101番から） */
     questionNo?: number;
+    readSeq?: number;
     seats: DisplaySeat[];
     sdPlayers: number[]; // SD 対象の席番
     sdRemaining?: number; // サドンデス中の残り問題数
@@ -123,7 +126,7 @@ export type ChannelMessage = { type: 'state'; payload: DisplayPayload; cues?: Di
  * pos は先頭から数えた文字数（コードポイント）。この直後にスラッシュを置く。
  * pos=-1 はスラッシュ無し（担当者が記録していない問題の、問題文と解答だけ）。
  */
-export interface SlashCue { id: string; qno: number; text: string; pos: number; answer?: string; /** 読んだ通し番号（3R-Cのように qno と違う時だけ）。表示画面の「いまの問題か」の判定に使う */ seq?: number }
+export interface SlashCue { id: string; qno: number; text: string; pos: number; answer?: string; /** 読んだ順の位置（qno と違う時だけ）。表示画面の「いまの問題か」の判定に使う */ seq?: number }
 
 /** 操作画面 → 中継に送る「いまの問題」。active=false はスラッシュ対象外（ペーパーの1R・ExR第1部・問題が出ていない時など） */
 export interface SlashTarget { qno: number; active: boolean; label: string }

@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { autoAdvance, dummyPlayers } from '../rehearsal';
 import { addPlayers, calcUnits, emptyData, type AppData } from '../store';
 import { outcome } from '../flow';
+import type { RoundState } from '../../engine';
+
+/** 通し番号を使った数（3R-C の封筒の問題は使わない） */
+const numbersUsed = (s: RoundState) => s.questionCount + (s.sd?.questionCount ?? 0) - s.envelopeReads.filter((r) => r.qno > 0).length;
 
 const seeded = (seed = 1) => () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
 
@@ -27,7 +31,7 @@ describe('通し進行（1R→F）', () => {
     expect(outcome(f).winners).toHaveLength(1);
     // 問題番号は前のユニットの終了時点から続く
     for (let i = 1; i < units.length; i++) {
-      expect(units[i].state.questionBase).toBe(units[i - 1].state.questionBase + units[i - 1].state.questionCount + (units[i - 1].state.sd?.questionCount ?? 0));
+      expect(units[i].state.questionBase).toBe(units[i - 1].state.questionBase + numbersUsed(units[i - 1].state));
     }
     expect(units[0].state.questionBase).toBe(100);
     // 3Rの各コースは10人、SFは7人
@@ -87,7 +91,7 @@ describe('プレイ順・入力ロック・問題番号', () => {
       d = autoRunKey(d, id, rng);
       d = uDispatch(d, id, { type: 'finalize' });
       const s = uState(d, id)!;
-      ranges.push([s.questionBase, s.questionBase + s.questionCount + (s.sd?.questionCount ?? 0)]);
+      ranges.push([s.questionBase, s.questionBase + numbersUsed(s)]);
     }
     for (let i = 1; i < ranges.length; i++) expect(ranges[i][0]).toBe(ranges[i - 1][1]);
     // 開始後は入れ替え不可

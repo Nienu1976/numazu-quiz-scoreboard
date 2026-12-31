@@ -97,7 +97,7 @@ export function autoAdvance(d: AppData, rng: Rng = Math.random): AppData {
         cur = courseDispatch(cur, { type: 'courseConfirm' });
       }
     }
-    return create3R({ ...cur, envelopes: cur.envelopes.length ? cur.envelopes : Array.from({ length: 30 }, (_, i) => ({ id: `e${i + 1}`, questionNo: i + 1, initial: `リハ${i + 1}` })) });
+    return create3R({ ...cur, envelopes: cur.envelopes.length ? cur.envelopes : Array.from({ length: 30 }, (_, i) => ({ id: `e${i + 1}`, questionNo: 901 + i, initial: `リハ${i + 1}` })) });
   }
   if (ready.exr && !d.units.some((u) => u.kind === 'ExR2')) {
     const e = exr1State(d);

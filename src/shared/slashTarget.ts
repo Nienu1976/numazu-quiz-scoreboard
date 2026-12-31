@@ -34,9 +34,10 @@ export function slashTargetOf(p: DisplayPayload | undefined): SlashTarget {
   }
 }
 
-/** 表示画面の帯が使う「いまの通し番号」（0=スラッシュ対象外）。3R-C で封筒を選んでも進まない */
+/** 表示画面の帯が使う「読んだ順の位置」（0=スラッシュ対象外）。封筒を選んだだけでは進まない */
 export function slashSeqOf(p: DisplayPayload | undefined): number {
-  if (p?.stage === 'round' && p.round && p.round.phase !== 'done' && p.round.phase !== 'needSD') return p.round.questionNo;
+  const r = p?.stage === 'round' ? p.round : p?.stage === 'r2' ? p.r2 : undefined;
+  if (r && r.phase !== 'done' && r.phase !== 'needSD') return r.readSeq ?? r.questionNo ?? 0;
   return slashTargetOf(p).qno;
 }
 

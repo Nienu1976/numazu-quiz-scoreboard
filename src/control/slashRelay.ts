@@ -36,11 +36,11 @@ export class SlashRelay {
   private sentAt = 0;
   private lastId: number | null = null;
   private lastCue: { cue: SlashCue; at: number } | null = null;
-  private judgedTo = 0; // 判定済みの最後の通し問題番号
-  private judged = new Map<number, number>(); // 判定済みの問題番号（問題ファイルの番号）→ 読んだ通し番号。欠番は含まない
+  private latest = 0; // 直近に判定した問題の、読んだ順の位置
+  private judged = new Map<number, number>(); // 判定済みの問題番号（問題ファイルの番号）→ 読んだ順の位置。欠番は含まない
   private held = new Map<number, SlashCue>(); // 判定待ちのスラッシュ（問題番号ごとに最新の1件）
   private released = new Set<string>(); // 投影へ送った ID（1手戻す→再判定や再取得で二重に出さない）
-  private releasedQno = new Map<number, number>(); // 投影した問題番号 → 通し番号（問題文だけの分を出し直さない）
+  private releasedQno = new Map<number, number>(); // 投影した問題番号 → 読んだ順の位置（問題文だけの分を出し直さない）
   private pushing = false;
   private polling = false;
   private timers: ReturnType<typeof setInterval>[] = [];
@@ -104,15 +104,23 @@ export class SlashRelay {
   }
 
   // ---- 判定 → 投影 ----
-  /** 操作画面の状態が変わるたびに呼ぶ。qno まで判定（正解・誤答・スルー）済み。保留中の該当分を投影する */
-  setJudged(qno: number, voided: number[] = [], fileNos: Record<number, number> = {}) {
-    this.judgedTo = qno;
+  /** 操作画面の状態が変わるたびに呼ぶ。通し番号は qno まで判定（正解・誤答・スルー）済み。保留中の該当分を投影する */
+  setJudged(qno: number, voided: number[] = [], envelopes: { at: number; qno: number }[] = []) {
+    // 読んだ順に並べる。封筒の問題（3R-C）は通し番号を使わないので、間に挟まる
     this.judged = new Map();
-    for (let seq = QUESTION_BASE_PAPER + 1; seq <= qno; seq++) {
-      const file = fileNos[seq] ?? seq; // 3R-C は封筒の問題番号
-      if (file > 0 && !voided.includes(seq)) this.judged.set(file, seq);
+    let seq = QUESTION_BASE_PAPER;
+    let e = 0;
+    for (let n = QUESTION_BASE_PAPER + 1; n <= qno + 1; n++) {
+      for (; e < envelopes.length && envelopes[e]!.at <= n; e++) {
+        seq++;
+        if (envelopes[e]!.qno > 0) this.judged.set(envelopes[e]!.qno, seq);
+      }
+      if (n > qno) break;
+      seq++;
+      if (!voided.includes(n)) this.judged.set(n, seq);
     }
-    for (const [n, seq] of this.releasedQno) if (seq > qno + 1) this.releasedQno.delete(n); // データの消去・復元で番号が大きく戻った場合
+    this.latest = seq;
+    for (const [n, seq] of this.releasedQno) if (seq > this.latest + 1) this.releasedQno.delete(n); // データの消去・復元で番号が大きく戻った場合
     const seqOf = (c: SlashCue) => this.judged.get(c.qno)!;
     const ready = [...this.held.values()].filter((c) => this.isJudged(c.qno)).sort((a, b) => seqOf(a) - seqOf(b));
     ready.forEach((c) => this.held.delete(c.qno));
@@ -151,7 +159,7 @@ export class SlashRelay {
         const judged = this.isJudged(cue.qno);
         if (cue.pos < 0) { // 問題文だけ（スラッシュ無し）。スラッシュがあればそちらを出す
           if (this.releasedQno.has(cue.qno)) continue;
-          if (judged) { if (this.judged.get(cue.qno) === this.judgedTo) this.release(cue); } // 判定に間に合わなかった直近の1問だけ後から出す
+          if (judged) { if (this.judged.get(cue.qno) === this.latest) this.release(cue); } // 判定に間に合わなかった直近の1問だけ後から出す
           else if (!((this.held.get(cue.qno)?.pos ?? -1) >= 0)) this.held.set(cue.qno, cue);
           continue;
         }

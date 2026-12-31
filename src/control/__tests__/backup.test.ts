@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { backupFileName, eventsCsv, exportBackup, idsToPrune, parseBackup } from '../backup';
-import { addPlayers, emptyData, makeGroups, r1Dispatch, r2Dispatch, r2State, normalizeData, lastJudgedQno, voidedQnos, type AppData } from '../store';
+import { addPlayers, emptyData, makeGroups, r1Dispatch, r2Dispatch, r2State, normalizeData, lastJudgedQno, voidedQnos, uDispatch, type AppData } from '../store';
 
 const mk = (): AppData => {
   let d = addPlayers(emptyData(), Array.from({ length: 12 }, (_, i) => ({ displayName: `名${i + 1}`, affiliation: `所属${i}`, realName: `本名${i + 1}`, kana: 'かな', contact: 'x@y' })));
@@ -51,5 +51,13 @@ describe('記録CSV', () => {
     expect(lines[lines.length - 1]).toMatch(/2R,第1組,スルー,,,103$/);
     expect(lastJudgedQno(d)).toBe(103);
     expect(voidedQnos(d)).toEqual([102]);
+  });
+  it('3R-C の封筒の問題は、問題番号が封筒の番号になる', () => {
+    const base = mk();
+    let d: AppData = { ...base, groups: null, r2Events: [], envelopes: [{ id: 'e1', questionNo: 901, initial: 'あ' }, { id: 'e2', questionNo: 902, initial: 'い' }],
+      units: [{ id: 'c', kind: '3R-C', label: 'Cコース', seats: base.players.map((p) => p.id), events: [], timer: [] }] };
+    for (const e of [{ type: 'selectEnvelope', envelopeId: 'e2' }, { type: 'through' }, { type: 'selectEnvelope', envelopeId: 'e1' }, { type: 'void' }, { type: 'through' }] as const) d = uDispatch(d, 'c', e);
+    const lines = eventsCsv(d).trim().split('\r\n').slice(-5);
+    expect(lines.map((l) => l.split(',').pop())).toEqual(['902', '902', '901', '901', '101']);
   });
 });

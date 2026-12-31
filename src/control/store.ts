@@ -169,11 +169,12 @@ export function pressRefs(d: AppData): PressRef[] {
   return [...r2, ...rest];
 }
 
-function initOf(d: AppData, ref: PressRef, questionBase: number): RoundInit {
+function initOf(d: AppData, ref: PressRef, questionBase: number, envelopeBase: number): RoundInit {
   const rk = rank1R(r1State(d));
   return {
     kind: ref.kind,
     questionBase,
+    envelopeBase,
     seatsToWin: ref.seatsToWin,
     envelopes: ref.kind === '3R-C' ? d.envelopes : undefined,
     entries: ref.seats.map((id) => {
@@ -191,10 +192,12 @@ export function calcUnits(d: AppData): UnitCalc[] {
   const deps = [d.players, d.r1Events, d.groups, d.r2Events, d.r2Order, d.units, d.envelopes];
   if (calcMemo && calcMemo.deps.every((x, i) => x === deps[i])) return calcMemo.out;
   let base = QUESTION_BASE_PAPER;
+  let envBase = 0;
   const out = pressRefs(d).map((ref) => {
-    const init = initOf(d, ref, base);
+    const init = initOf(d, ref, base, envBase);
     const state = replay(init, ref.events);
     base = questionBaseAfter(state);
+    envBase += state.envelopeReads.length;
     return { ref, init, state };
   });
   calcMemo = { deps, out };
@@ -204,8 +207,8 @@ export function calcUnits(d: AppData): UnitCalc[] {
 export const lastJudgedQno = (d: AppData): number => Math.max(QUESTION_BASE_PAPER, ...calcUnits(d).map((u) => questionBaseAfter(u.state)));
 /** 取り消して欠番にした通し問題番号（全ユニット） */
 export const voidedQnos = (d: AppData): number[] => calcUnits(d).flatMap((u) => u.state.voided);
-/** 通し番号と違う問題を読んだ枠（3R-C の封筒）。通し番号 → 問題番号（0=なし） */
-export const fileQuestionNos = (d: AppData): Record<number, number> => Object.assign({}, ...calcUnits(d).map((u) => u.state.fileNos));
+/** 通し番号を使わずに読んだ封筒の問題（読んだ順） */
+export const envelopeReads = (d: AppData) => calcUnits(d).flatMap((u) => u.state.envelopeReads);
 export const unitCalc = (d: AppData, key: string): UnitCalc | undefined => calcUnits(d).find((u) => u.ref.key === key);
 export const uState = (d: AppData, key: string): RoundState | null => unitCalc(d, key)?.state ?? null;
 export const uQuestionNo = (d: AppData, key: string): number | null => {

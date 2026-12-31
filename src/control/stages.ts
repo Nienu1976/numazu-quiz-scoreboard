@@ -1,6 +1,6 @@
 // 2R以降の各ラウンド画面（HTML文字列）と、その操作ハンドラ。main.ts の共通部分とは独立させてある。
 import {
-  canAnswer, canFinalize, currentQuestionNo, dispatchScore, exr1Result, openCourses, rank1R, remainingMs, replayTimer, selectorOf, undo, unassigned,
+  canAnswer, canFinalize, currentQuestionNo, readingQuestionNo, dispatchScore, exr1Result, openCourses, rank1R, remainingMs, replayTimer, selectorOf, undo, unassigned,
   type RoundState,
 } from '../engine';
 import type { DisplayCue } from '../shared/protocol';
@@ -46,6 +46,14 @@ export function unitTabs(d: AppData, stage: Stage): string {
   if (us.length < 2) return '';
   const sel = selectedKey(d, stage);
   return `<div class="gtabs">${us.map((u) => `<button data-act="unit-sel" data-stage="${stage}" data-u="${u.ref.key}" aria-selected="${u.ref.key === sel}">${esc(u.ref.label)}${u.state.finalized ? ' ✓' : ''}</button>`).join('')}</div>`;
+}
+
+/** いま読む問題の番号。3R-C は封筒の番号を出し、未選択なら選ぶよう促す */
+function qnoText(s: RoundState): string {
+  const waiting = s.kind === '3R-C' && s.phase === 'main' && s.envelopes.length > 0 && !s.currentEnvelope;
+  return waiting
+    ? `<span class="qno">封筒を選択</span><span class="note">封筒なしで判定すると Q.${currentQuestionNo(s)} を使います</span>`
+    : `<span class="qno">Q.<b class="num">${readingQuestionNo(s)}</b></span>`;
 }
 
 /** ○/×を押すと何が起きるか（運営が判定を先読みできるよう、ボタン内に小さく出す） */
@@ -148,7 +156,7 @@ export function pressPanel(d: AppData, key: string, rehearsal = false): string {
   const selInfo = selector ? `<span>次の選択者 <b>${esc(label(d, selector))}</b></span>` : '';
   return `
   <div class="state" data-unitkey="${k}"><b>${esc(c.ref.label)}</b><span>勝ち抜け <b class="num">${wins}/${s.seatsToWin}</b></span>
-    <span class="qno">Q.<b class="num">${currentQuestionNo(s)}</b></span><span>${s.questionCount}問終了</span>${selInfo}
+    ${qnoText(s)}<span>${s.questionCount}問終了</span>${selInfo}
     <span class="note">${esc(RULE_TEXT[s.kind])}</span></div>
   ${timer}${banner}${env}
   <div class="press">

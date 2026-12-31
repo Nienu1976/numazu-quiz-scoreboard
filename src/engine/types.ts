@@ -55,6 +55,8 @@ export interface Envelope {
   used: boolean;
 }
 
+export interface EnvelopeRead { at: number; qno: number }
+
 export interface SdState {
   players: string[];
   slots: number;
@@ -88,8 +90,10 @@ export interface RoundState {
   correctHistory: string[]; // 3R-C 選択者決定用
   /** 取り消して欠番にした通し問題番号 */
   voided: number[];
-  /** 3R-C（封筒あり）: 判定した通し番号 → 読んだ封筒の問題番号（0=封筒を選ばずに判定） */
-  fileNos: Record<number, number>;
+  /** 通し番号を使わない封筒の問題（3R-C）。at=その時点の通し番号、qno=封筒の問題番号（0=取り消し） */
+  envelopeReads: EnvelopeRead[];
+  /** このユニットより前に読んだ封筒の問題の数 */
+  envelopeBase: number;
   envelopes: Envelope[];
   currentEnvelope: string | null;
   questionWrongBy: string[];
