@@ -13,8 +13,17 @@ export function fillConfig(cfg, root = document) {
     el.textContent = v ? String(v) : TBD;
     el.classList.toggle('tbd', !v);
   });
+  const d = cfg.entry && fmtDeadline(cfg.entry);
+  root.querySelectorAll('[data-deadline]').forEach((el) => {
+    el.hidden = !d;
+    if (d) el.textContent = `エントリー・キャンセルの締切：${d}`;
+  });
   const e = cfg.event;
   document.querySelectorAll('[data-event-title]').forEach((el) => { el.textContent = `${e.name} ${e.subtitle}`.trim(); });
+}
+export function fmtDeadline(entry) {
+  if (!entry.closesAt) return null;
+  return new Date(entry.closesAt).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: 'long', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' });
 }
 export function fmtPeriod(entry) {
   const f = (iso) => new Date(iso).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });

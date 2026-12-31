@@ -109,6 +109,8 @@ export async function cancelEntry(request: Request, env: Env, now = new Date(), 
   try { body = JSON.parse(text); if (!body || typeof body !== 'object' || Array.isArray(body)) throw 0; }
   catch { return err(400, 'bad_json', '送信内容を読み取れませんでした'); }
   if (clean(body.website) !== '') return json({ ok: true });
+  // 締切（entry.closesAt）はエントリーとキャンセルで共通。開始前・定員到達ではキャンセルを止めない
+  if (entryState(siteConfig, now, 0) === 'closed') return err(403, 'closed', 'キャンセルの受付は終了しました');
   if (!(await verifyTurnstile(env, body.turnstileToken, request.headers.get('CF-Connecting-IP')))) return err(403, 'turnstile', 'ボット確認に失敗しました。もう一度お試しください');
   const id = parseReceipt(clean(body.receiptNo));
   const email = normEmail(clean(body.email));

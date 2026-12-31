@@ -198,10 +198,24 @@ describe('本人キャンセル（受付番号＋メールアドレス）', () =
     expect((await cancelEntry(cancelReq({ receiptNo: a.body.receiptNo, email: 'a@example.com' }), env)).status).toBe(200);
     expect((await cancelEntry(cancelReq({ receiptNo: a.body.receiptNo, email: 'a@example.com' }), env)).status).toBe(404);
   });
-  it('受付期間外でもキャンセルできる。honeypot は何もしない', async () => {
+  it('締切（2027-03-19 21:00 JST）以降はエントリーもキャンセルも受け付けない', async () => {
+    C.closesAt = orig.closesAt;
+    expect(C.closesAt).toBe('2027-03-19T21:00:00+09:00');
+    const env = makeEnv();
+    const before = new Date('2027-03-19T20:59:59+09:00'), at = new Date('2027-03-19T21:00:00+09:00');
+    const a = await send(env, person({ contact: 'a@example.com' }), before);
+    expect(a.status).toBe(201);
+    expect((await send(env, person(), at)).body.error).toBe('closed');
+    const req = () => cancelReq({ receiptNo: a.body.receiptNo, email: 'a@example.com' });
+    const r = await cancelEntry(req(), env, at);
+    expect(r.status).toBe(403); expect(((await r.json()) as any).error).toBe('closed');
+    expect(((await (await listPublic(env)).json()) as any).confirmed).toBe(1);
+    expect((await cancelEntry(req(), env, before)).status).toBe(200);
+  });
+  it('受付開始前でもキャンセルできる。honeypot は何もしない', async () => {
     const env = makeEnv();
     const a = await send(env, person({ contact: 'a@example.com' }));
-    C.closesAt = '2020-01-01T00:00:00Z';
+    C.opensAt = '2100-01-01T00:00:00Z';
     await cancelEntry(cancelReq({ receiptNo: a.body.receiptNo, email: 'a@example.com', website: 'spam' }), env);
     expect(((await (await listPublic(env)).json()) as any).confirmed).toBe(1);
     expect((await cancelEntry(cancelReq({ receiptNo: a.body.receiptNo, email: 'a@example.com' }), env)).status).toBe(200);

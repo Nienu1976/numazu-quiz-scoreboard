@@ -26,6 +26,10 @@ h1,h2,h3{font-family:"Dela Gothic One","BIZ UDPGothic",sans-serif;font-weight:40
 .date{display:flex;align-items:baseline;gap:14px;margin-top:28px;flex-wrap:wrap}
 .date .big{font-size:clamp(44px,10vw,92px);line-height:1;color:var(--kinari)}
 .date .unit{font:400 20px "Dela Gothic One",sans-serif}
+.deadline{display:inline-block;margin:20px 0 0;background:var(--shiro);color:var(--ink);border:3px solid var(--ink);border-left:12px solid var(--aka);padding:6px 14px;font-weight:700}
+.deadline[hidden]{display:none}
+.deadline+.cta{margin-top:20px}
+section .deadline{margin:0 0 20px}
 .cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
 .btn{display:inline-block;background:var(--aka);color:var(--shiro);border:3px solid var(--shiro);font:400 18px "Dela Gothic One",sans-serif;padding:12px 28px;text-decoration:none;cursor:pointer}
 .btn:hover{background:var(--shiro);color:var(--aka);border-color:var(--aka)}
@@ -53,6 +57,7 @@ section>.wrap>h2::before{content:"";width:10px;height:28px;background:var(--aka)
 
 /* 概要表 */
 .info{width:100%;border-collapse:collapse;background:var(--shiro);border:3px solid var(--ink)}
+.info td{white-space:pre-line}
 .info th,.info td{padding:12px 16px;text-align:left;vertical-align:top;border-bottom:1px solid var(--kinari2)}
 .info tr:last-child th,.info tr:last-child td{border-bottom:0}
 .info th{width:9em;background:var(--ai);color:var(--shiro);font-weight:700;white-space:nowrap}

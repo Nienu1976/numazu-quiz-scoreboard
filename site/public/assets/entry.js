@@ -22,14 +22,14 @@ function showTab(name) {
   $('tab-entry').setAttribute('aria-selected', String(!cancel));
   $('tab-cancel').setAttribute('aria-selected', String(cancel));
   $('cancel-pane').hidden = !cancel;
-  $('entry-pane').hidden = cancel;
+  $('entry-pane').hidden = cancel || closedForEntry;
   $('done').hidden = cancel || !submitted;
   if (cancel) renderCancelTs();
   history.replaceState(null, '', cancel ? '#cancel' : location.pathname);
 }
 $('tab-entry').addEventListener('click', () => showTab('entry'));
 $('tab-cancel').addEventListener('click', () => showTab('cancel'));
-let tsWidget = null, tsToken = '', csWidget = null, csToken = '', tsKey = null, submitted = false;
+let tsWidget = null, tsToken = '', csWidget = null, csToken = '', tsKey = null, submitted = false, closedForEntry = false;
 
 const cfg = await api('/api/config');
 if (cfg.ok) {
@@ -41,7 +41,11 @@ if (cfg.ok) {
     b.hidden = false; b.classList.add('bad');
     const p = fmtPeriod(e);
     b.textContent = `${STATE_LABEL[e.state]}${p && e.state === 'not_yet' ? `（受付期間：${p}）` : ''}`;
+    closedForEntry = true;
     $('entry-pane').hidden = true;
+    if (e.state === 'closed') {
+      $('cf').hidden = true; document.querySelector('#cancel-pane .lead').hidden = true;
+    }
   } else if (e.confirmed >= e.capacity) {
     const b = $('state-box'); b.hidden = false;
     b.textContent = `定員（${e.capacity}名）に達しています。今から申し込む場合はキャンセル待ちとなります。`;
