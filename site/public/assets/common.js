@@ -37,11 +37,14 @@ export function fmtPeriod(entry) {
   return `${entry.opensAt ? f(entry.opensAt) : ''} 〜 ${entry.closesAt ? f(entry.closesAt) : ''}`;
 }
 export const STATE_LABEL = { open: '受付中', not_yet: '受付開始前', closed: '受付終了', full: '定員に達しました（受付終了）' };
-/** 受付状態の表示。受付開始前は「2027年2月1日受付開始」のように開始日を出す */
+/** 受付状態の表示。受付開始前は「2027年2月1日21時受付開始」のように開始日を出す */
 export function stateLabel(entry) {
   if (entry.state === 'not_yet' && entry.opensAt) {
-    const d = new Date(entry.opensAt).toLocaleDateString('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: 'long', day: 'numeric' });
-    return `${d}受付開始`;
+    const t = new Date(entry.opensAt);
+    const d = t.toLocaleDateString('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: 'long', day: 'numeric' });
+    const [h, m] = t.toLocaleTimeString('ja-JP', { timeZone: 'Asia/Tokyo', hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }).split(':').map(Number);
+    const hm = h === 0 && m === 0 ? '' : `${h}時${m ? `${m}分` : ''}`;
+    return `${d}${hm}受付開始`;
   }
   return STATE_LABEL[entry.state] ?? entry.state;
 }
