@@ -1,4 +1,4 @@
-import { api, fillConfig, STATE_LABEL, fmtPeriod } from './common.js';
+import { api, fillConfig, stateLabel } from './common.js';
 const $ = (id) => document.getElementById(id);
 const form = $('f');
 // チェックに応じて入力欄を隠す。戻る操作でチェックが復元される場合があるので表示時にも反映する
@@ -39,8 +39,7 @@ if (cfg.ok) {
   if (e.state !== 'open') {
     const b = $('state-box');
     b.hidden = false; b.classList.add('bad');
-    const p = fmtPeriod(e);
-    b.textContent = `${STATE_LABEL[e.state]}${p && e.state === 'not_yet' ? `（受付期間：${p}）` : ''}`;
+    b.textContent = stateLabel(e);
     closedForEntry = true;
     $('entry-pane').hidden = true;
     if (e.state === 'closed') {

@@ -1,4 +1,4 @@
-import { api, fillConfig, fmtPeriod, STATE_LABEL } from './common.js';
+import { api, fillConfig, fmtPeriod, stateLabel } from './common.js';
 const r = await api('/api/config');
 if (r.ok) {
   const { entry: e } = r.data;
@@ -8,7 +8,7 @@ if (r.ok) {
   document.getElementById('o-cap').textContent = `${e.capacity}名`;
   document.getElementById('g-bar').style.width = `${Math.min(100, (e.confirmed / e.capacity) * 100)}%`;
   const tag = document.getElementById('g-state');
-  tag.textContent = STATE_LABEL[e.state] ?? e.state;
+  tag.textContent = stateLabel(e);
   tag.classList.add(e.state === 'open' ? 'open' : 'closed');
   if (e.waitlist > 0) document.getElementById('g-note').textContent = `キャンセル待ち ${e.waitlist}名`;
   else if (e.confirmed >= e.capacity && e.state === 'open') { tag.textContent = 'キャンセル待ち受付中'; tag.className = 'tag wait'; }
